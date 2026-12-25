@@ -1,0 +1,1916 @@
+/*
+ * Chinese Poker (十三支) Application Controller.
+ * Zero external dependencies. Supports Solo / Pass & Play / Online P2P
+ * (Mental Poker SRA dealing + SHA-256 Commit-Reveal simultaneous locking),
+ * instant foul prevention, tap/swap/drag 3-5-5 arrangement, "◎ Eval",
+ * Undo/Forward with human-consent rule, 10 puzzles, record save/load, 18 locales.
+ * MIT License (c) 2026 TaiOne.
+ */
+(function () {
+  'use strict';
+
+  const PC = window.PokerCards;
+  const MP = window.MentalPoker;
+  const C = window.ChinesePokerCore;
+  const AI = window.ChinesePokerAI;
+  const P2P = window.ChinesePokerP2P || null;
+
+  const STORE_KEY = 'chinese-poker:state:v1';
+  const SCHEMA_VERSION = 1;
+
+  function safeReadStore() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== SCHEMA_VERSION) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function safeWriteStore(obj) {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign({ schemaVersion: SCHEMA_VERSION }, obj)));
+    } catch { /* ignore quota or private mode */ }
+  }
+
+  const persisted = safeReadStore() || {};
+
+  const state = {
+    langPref: persisted.langPref || 'auto',
+    lang: 'en',
+    felt: persisted.felt || 'pine',
+    fourColor: Boolean(persisted.fourColor),
+    mode: 'solo',                  // 'solo' | 'local' | 'p2p' | 'puzzle'
+    rules: C.normalizeRules(persisted.rules || C.RULE_PRESETS.taiwan),
+    seats: [
+      { kind: 'human', level: 4, nameKey: 'you' },
+      { kind: 'ai', level: 4, nameKey: 'west' },
+      { kind: 'ai', level: 4, nameKey: 'north' },
+      { kind: 'ai', level: 4, nameKey: 'east' }
+    ],
+    globalLevel: Number(persisted.globalLevel) || 4,
+    assistPolicy: 'all',           // 'off' | 'all' | 'seat0'
+    evalOpen: false,
+    mobileTab: 'table',            // 'table' | 'record' | 'eval'
+    sideTab: 'record',             // 'record' | 'eval'
+    sortMode: 'rank',              // 'rank' | 'suit'
+    soloScores: Array.isArray(persisted.soloScores) && persisted.soloScores.length === 4 ? persisted.soloScores.slice() : [0, 0, 0, 0],
+    multiScores: Array.isArray(persisted.multiScores) && persisted.multiScores.length === 4 ? persisted.multiScores.slice() : [0, 0, 0, 0],
+    roundHistory: [],              // list of round summaries
+    // Active round
+    roundNum: 1,
+    roundId: 'r1',
+    phase: 'arranging',            // 'arranging' | 'ended'
+    initialHands: [[], [], [], []],
+    drafts: [
+      { front: [], middle: [], back: [], special: null },
+      { front: [], middle: [], back: [], special: null },
+      { front: [], middle: [], back: [], special: null },
+      { front: [], middle: [], back: [], special: null }
+    ],
+    activeSeat: 0,                 // active arranging human seat (local pass & play)
+    targetLane: 'front',           // 'front' | 'middle' | 'back'
+    swapPick: null,                // { loc: 'tray'|'front'|'middle'|'back', card: id }
+    committedSettings: [null, null, null, null],
+    commitHashes: [null, null, null, null],
+    commitSalts: [null, null, null, null],
+    cryptoProof: null,
+    cryptoVerified: false,
+    settlement: null,
+    showdownStep: 'all',           // 'all' | 0 | 1 | 2
+    puzzleId: null,
+    undoStack: [],
+    redoStack: [],
+    lastEval: null,
+    lastEvalKey: '',
+    curtainPendingSeat: null,
+    // P2P runtime
+    p2p: null,
+    roomCode: '',
+    isHost: false,
+    mySeat: 0,
+    isSpectator: false,
+    transportMode: 'webrtc',
+    peerSeatMap: {},
+    reconnectTimers: {}
+  };
+
+  function tr(key, vars) {
+    const dict = window.messages[state.lang] || window.messages.en;
+    let text = dict[key] !== undefined ? dict[key] : (window.messages.en[key] !== undefined ? window.messages.en[key] : key);
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) text = text.replaceAll('{' + k + '}', String(v));
+    }
+    return text;
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('appToast');
+    if (!el) return;
+    el.textContent = msg;
+    try {
+      if (!el.matches(':popover-open')) el.showPopover();
+    } catch { /* fallback */ }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* ignore */ }
+    }, 1850);
+  }
+
+  function persist() {
+    safeWriteStore({
+      langPref: state.langPref,
+      felt: state.felt,
+      fourColor: state.fourColor,
+      rules: state.rules,
+      globalLevel: state.globalLevel,
+      soloScores: state.soloScores,
+      multiScores: state.multiScores
+    });
+  }
+
+  function activeScores() {
+    return (state.mode === 'solo' || state.mode === 'puzzle') ? state.soloScores : state.multiScores;
+  }
+
+  function isHumanTurnSeat(seatIdx) {
+    return state.seats[seatIdx] && state.seats[seatIdx].kind === 'human';
+  }
+
+  function canUseEvalForSeat(seatIdx) {
+    if (state.isSpectator) return false;
+    if (state.mode === 'solo' || state.mode === 'puzzle') return true;
+    if (state.assistPolicy === 'off') return false;
+    if (state.assistPolicy === 'seat0') return seatIdx === 0;
+    return true;
+  }
+
+  function cloneDrafts(d) {
+    return d.map(x => ({
+      front: x.front.slice(),
+      middle: x.middle.slice(),
+      back: x.back.slice(),
+      special: x.special || null
+    }));
+  }
+
+  function cloneSnapshot() {
+    return {
+      phase: state.phase,
+      activeSeat: state.activeSeat,
+      targetLane: state.targetLane,
+      drafts: cloneDrafts(state.drafts),
+      committedSettings: state.committedSettings.map(s => s ? {
+        front: s.front.slice(), middle: s.middle.slice(), back: s.back.slice(), special: s.special || null
+      } : null),
+      settlement: state.settlement,
+      scoresCopy: activeScores().slice()
+    };
+  }
+
+  function restoreSnapshot(snap) {
+    state.phase = snap.phase;
+    state.activeSeat = snap.activeSeat;
+    state.targetLane = snap.targetLane || 'front';
+    state.drafts = cloneDrafts(snap.drafts);
+    state.committedSettings = snap.committedSettings.map(s => s ? {
+      front: s.front.slice(), middle: s.middle.slice(), back: s.back.slice(), special: s.special || null
+    } : null);
+    state.settlement = snap.settlement;
+    state.swapPick = null;
+    if (snap.scoresCopy) {
+      const arr = activeScores();
+      for (let i = 0; i < 4; i++) arr[i] = snap.scoresCopy[i];
+    }
+    state.lastEvalKey = '';
+    renderAll();
+  }
+
+  function pushUndo() {
+    state.undoStack.push(cloneSnapshot());
+    if (state.undoStack.length > 60) state.undoStack.shift();
+    state.redoStack = [];
+  }
+
+  // --- Language & Appearance ---
+  function resolveLanguage() {
+    const params = new URLSearchParams(location.search);
+    const urlLang = params.get('lang');
+    if (urlLang && window.messages[urlLang]) return urlLang;
+    if (state.langPref && state.langPref !== 'auto' && window.messages[state.langPref]) return state.langPref;
+    return window.detectLanguage(navigator.languages || [], navigator.language || 'en');
+  }
+
+  function applyLanguage(lang) {
+    state.lang = window.messages[lang] ? lang : 'en';
+    document.documentElement.lang = state.lang;
+    document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+    document.title = tr('appTitle');
+    // Populate text bindings
+    document.querySelectorAll('[data-text]').forEach(el => {
+      const key = el.getAttribute('data-text');
+      if (key === 'helpSections') return;
+      const val = tr(key);
+      if (el.tagName === 'P' && val.includes('**')) {
+        el.innerHTML = val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      } else {
+        el.textContent = val;
+      }
+    });
+    const shareBtn = $('shareBtn'); if (shareBtn) { shareBtn.title = tr('share'); shareBtn.setAttribute('aria-label', tr('share')); }
+    const helpBtn = $('help'); if (helpBtn) { helpBtn.title = tr('help'); helpBtn.setAttribute('aria-label', tr('help')); }
+    const sortBtn = $('sortBtn'); if (sortBtn) sortBtn.textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
+    renderRuleTag();
+    renderAll();
+  }
+
+  function applyAppearance() {
+    document.documentElement.setAttribute('data-felt', state.felt);
+    const s1 = $('feltSelect'), s2 = $('helpFeltSelect');
+    if (s1) s1.value = state.felt;
+    if (s2) s2.value = state.felt;
+    const c1 = $('fourColorToggle'), c2 = $('helpFourColor');
+    if (c1) c1.checked = state.fourColor;
+    if (c2) c2.checked = state.fourColor;
+  }
+
+  function initSelects() {
+    const langSel = $('language');
+    if (langSel) {
+      langSel.replaceChildren();
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'auto';
+      autoOpt.textContent = window.LANG_NAMES.auto;
+      langSel.appendChild(autoOpt);
+      for (const code of Object.keys(window.messages)) {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = window.LANG_NAMES[code] || code;
+        langSel.appendChild(opt);
+      }
+      langSel.value = state.langPref;
+      langSel.onchange = () => {
+        state.langPref = langSel.value;
+        persist();
+        applyLanguage(resolveLanguage());
+      };
+    }
+
+    const lvSel = $('levelSelect');
+    if (lvSel) {
+      lvSel.replaceChildren();
+      for (let i = 1; i <= 6; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = 'Lv.' + i;
+        lvSel.appendChild(opt);
+      }
+      lvSel.value = String(state.globalLevel);
+      lvSel.onchange = () => {
+        state.globalLevel = Number(lvSel.value) || 4;
+        for (const s of state.seats) if (s.kind === 'ai') s.level = state.globalLevel;
+        persist();
+        renderSeats();
+        if (state.evalOpen) refreshEval();
+      };
+    }
+  }
+
+  function renderRuleTag() {
+    const tag = $('ruleTag');
+    if (!tag) return;
+    const presetMap = { taiwan: 'presetTaiwan', standard: 'presetStandard', hk: 'presetHK', casual: 'presetCasual' };
+    const pName = tr(presetMap[state.rules.preset] || 'presetTaiwan');
+    const extras = [];
+    if (state.rules.shootRule === 'double') extras.push('×2');
+    else if (state.rules.shootRule === 'bonus3') extras.push('+3');
+    if (state.rules.a2345Rule !== 'min') extras.push('A2345↑');
+    tag.textContent = pName + (extras.length ? ' · ' + extras.join(' ') : '');
+  }
+
+  // --- Draft & Arrangement Helpers ---
+  function currentViewSeat() {
+    if (state.isSpectator) return 0;
+    if (state.mode === 'p2p') return state.mySeat;
+    if (state.mode === 'local') return state.activeSeat;
+    return 0;
+  }
+
+  function getUnplaced(seatIdx) {
+    const draft = state.drafts[seatIdx];
+    const placed = new Set(draft.front.concat(draft.middle, draft.back));
+    const list = state.initialHands[seatIdx].filter(c => !placed.has(c));
+    return state.sortMode === 'suit' ? C.sortBySuit(list) : C.sortByRank(list);
+  }
+
+  function pickNextTargetLane(draft) {
+    if (draft.front.length < 3) return 'front';
+    if (draft.middle.length < 5) return 'middle';
+    if (draft.back.length < 5) return 'back';
+    return state.targetLane;
+  }
+
+  function laneCapacity(lane) { return lane === 'front' ? 3 : 5; }
+
+  function placeCardIntoLane(card, lane) {
+    const seat = currentViewSeat();
+    if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+    const draft = state.drafts[seat];
+    draft.special = null;
+    if (draft[lane].length >= laneCapacity(lane)) return;
+    // Remove from wherever it currently lives
+    for (const l of ['front', 'middle', 'back']) {
+      draft[l] = draft[l].filter(c => c !== card);
+    }
+    draft[lane].push(card);
+    state.targetLane = pickNextTargetLane(draft);
+    state.swapPick = null;
+    state.lastEvalKey = '';
+    renderAll();
+  }
+
+  function removeCardToTray(card, lane) {
+    const seat = currentViewSeat();
+    if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+    const draft = state.drafts[seat];
+    draft.special = null;
+    draft[lane] = draft[lane].filter(c => c !== card);
+    state.targetLane = lane;
+    state.swapPick = null;
+    state.lastEvalKey = '';
+    renderAll();
+  }
+
+  function swapCards(a, b) {
+    const seat = currentViewSeat();
+    if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+    const draft = state.drafts[seat];
+    draft.special = null;
+    if (a.card === b.card) { state.swapPick = null; renderAll(); return; }
+
+    if (a.loc !== 'tray' && b.loc !== 'tray') {
+      const iA = draft[a.loc].indexOf(a.card);
+      const iB = draft[b.loc].indexOf(b.card);
+      if (iA >= 0 && iB >= 0) {
+        draft[a.loc][iA] = b.card;
+        draft[b.loc][iB] = a.card;
+      }
+    } else if (a.loc === 'tray' && b.loc !== 'tray') {
+      const iB = draft[b.loc].indexOf(b.card);
+      if (iB >= 0) draft[b.loc][iB] = a.card;
+    } else if (a.loc !== 'tray' && b.loc === 'tray') {
+      const iA = draft[a.loc].indexOf(a.card);
+      if (iA >= 0) draft[a.loc][iA] = b.card;
+    }
+    state.swapPick = null;
+    state.lastEvalKey = '';
+    renderAll();
+  }
+
+  function applySettingToDraft(seatIdx, setting) {
+    const draft = state.drafts[seatIdx];
+    if (setting.special) {
+      draft.front = []; draft.middle = []; draft.back = []; draft.special = setting.special;
+    } else {
+      draft.front = setting.front.slice();
+      draft.middle = setting.middle.slice();
+      draft.back = setting.back.slice();
+      draft.special = null;
+    }
+    state.swapPick = null;
+    state.lastEvalKey = '';
+    renderAll();
+  }
+
+  // --- Round Lifecycle & Mental Poker SRA + Commit-Reveal ---
+  function startNewRound(opts) {
+    const o = opts || {};
+    state.phase = 'arranging';
+    state.settlement = null;
+    state.showdownStep = 'all';
+    state.commitHashes = [null, null, null, null];
+    state.commitSalts = [null, null, null, null];
+    state.committedSettings = [null, null, null, null];
+    state.cryptoProof = null;
+    state.cryptoVerified = false;
+    state.swapPick = null;
+    state.targetLane = 'front';
+    state.undoStack = [];
+    state.redoStack = [];
+    state.lastEval = null;
+    state.lastEvalKey = '';
+    state.roundId = 'r' + state.roundNum + '-' + Date.now().toString(36).slice(-4);
+    if (!o.keepPuzzle) state.puzzleId = null;
+
+    if (o.hands) {
+      state.initialHands = o.hands.map(h => h.slice());
+    } else if (state.mode === 'puzzle' && state.puzzleId) {
+      state.initialHands = C.dealPuzzleHands(state.puzzleId, C.createRng(Date.now()));
+    } else if (state.mode === 'p2p' && state.isHost) {
+      // Zero-trust Mental Poker commutative SRA shuffle for 4 seats
+      const mpRound = MP.runFullProtocol(['s0', 's1', 's2', 's3'], { deckSize: 52, handSize: 13 });
+      const dealt = mpRound.dealHands();
+      state.initialHands = [
+        C.sortByRank(dealt.s0),
+        C.sortByRank(dealt.s1),
+        C.sortByRank(dealt.s2),
+        C.sortByRank(dealt.s3)
+      ];
+      state.cryptoProof = mpRound.buildProofBundle();
+      state.cryptoVerified = MP.verifyProofBundle(state.cryptoProof).ok;
+    } else {
+      state.initialHands = C.dealFourHands();
+    }
+
+    state.drafts = [0, 1, 2, 3].map(() => ({ front: [], middle: [], back: [], special: null }));
+    state.activeSeat = state.mode === 'local' ? firstHumanSeat() : (state.mode === 'p2p' ? state.mySeat : 0);
+
+    // Pre-commit AI seats immediately using isolated single-hand view (zero peeking!)
+    if (state.mode !== 'p2p' || state.isHost) {
+      for (let s = 0; s < 4; s++) {
+        if (state.seats[s].kind === 'ai') {
+          const aiSet = AI.chooseSetting(state.initialHands[s], state.seats[s].level, state.rules);
+          commitSeatInternal(s, aiSet);
+        }
+      }
+    }
+
+    if (state.mode === 'p2p' && state.isHost && state.p2p) {
+      sendP2PDeals();
+    }
+
+    if (state.mode === 'local' && countHumans() >= 2) {
+      showPassCurtain(state.activeSeat);
+    } else {
+      hidePassCurtain();
+    }
+
+    renderAll();
+    if (state.evalOpen) refreshEval();
+  }
+
+  function firstHumanSeat() {
+    const idx = state.seats.findIndex(s => s.kind === 'human');
+    return idx >= 0 ? idx : 0;
+  }
+
+  function countHumans() {
+    return state.seats.filter(s => s.kind === 'human').length;
+  }
+
+  function commitSeatInternal(seatIdx, setting) {
+    const clean = setting.special
+      ? { front: [], middle: [], back: [], special: setting.special }
+      : { front: setting.front.slice(), middle: setting.middle.slice(), back: setting.back.slice(), special: null };
+    const { commitment, salt } = C.createCommitment(state.roundId, seatIdx, clean);
+    state.commitHashes[seatIdx] = commitment;
+    state.commitSalts[seatIdx] = salt;
+    state.committedSettings[seatIdx] = clean;
+  }
+
+  function submitCurrentDraft() {
+    const seat = currentViewSeat();
+    if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+    const draft = state.drafts[seat];
+    const sp = C.detectSpecialHand(state.initialHands[seat], state.rules);
+
+    let setting;
+    if (draft.special && sp && draft.special === sp.id) {
+      setting = { front: [], middle: [], back: [], special: sp.id };
+    } else {
+      const chk = C.checkFoul(draft, state.rules);
+      if (chk.reason === 'incomplete' || chk.reason === 'invalid_cards') {
+        showToast(tr('foulNeedMore', { n: 13 - (draft.front.length + draft.middle.length + draft.back.length) }));
+        return;
+      }
+      if (chk.foul && state.rules.foulPolicy === 'block') {
+        showToast(chk.reason === 'front_gt_middle' ? tr('foulFrontMid') : tr('foulMidBack'));
+        return;
+      }
+      setting = { front: draft.front.slice(), middle: draft.middle.slice(), back: draft.back.slice(), special: null };
+    }
+
+    pushUndo();
+    commitSeatInternal(seat, setting);
+
+    if (state.mode === 'p2p' && state.p2p) {
+      // Phase 1: Broadcast SHA-256 commitment ONLY (never reveals layout before all players lock!)
+      state.p2p.broadcast({
+        type: 'cp_commit',
+        roundId: state.roundId,
+        seat,
+        commitment: state.commitHashes[seat]
+      });
+      if (state.isHost) checkP2PAllCommitted();
+      renderAll();
+      return;
+    }
+
+    // Local Pass & Play: advance to next unlocked human seat behind fullscreen anti-peek curtain
+    if (state.mode === 'local') {
+      const nextHuman = state.seats.findIndex((st, idx) => st.kind === 'human' && !state.committedSettings[idx]);
+      if (nextHuman >= 0) {
+        state.activeSeat = nextHuman;
+        showPassCurtain(nextHuman);
+        renderAll();
+        return;
+      }
+    }
+
+    if (state.committedSettings.every(Boolean)) {
+      finalizeRound();
+    } else {
+      renderAll();
+    }
+  }
+
+  function finalizeRound() {
+    state.phase = 'ended';
+    const settlement = C.settleRound(state.committedSettings, state.rules);
+    state.settlement = settlement;
+    state.showdownStep = 'all';
+
+    // Update cumulative scoreboard (separate solo/multi storage)
+    const scores = activeScores();
+    for (let i = 0; i < 4; i++) scores[i] += settlement.totals[i];
+    persist();
+
+    // Push round history summary
+    state.roundHistory.unshift({
+      roundNum: state.roundNum,
+      totals: settlement.totals.slice(),
+      shoots: settlement.shoots.slice(),
+      homeruns: settlement.homeruns.slice(),
+      cryptoVerified: state.cryptoVerified,
+      rulesPreset: state.rules.preset
+    });
+    if (state.roundHistory.length > 50) state.roundHistory.pop();
+    state.roundNum++;
+
+    if (state.mode === 'p2p' && state.isHost && state.p2p) {
+      state.p2p.broadcast({
+        type: 'cp_showdown',
+        roundId: state.roundId,
+        settings: state.committedSettings,
+        settlement,
+        cryptoVerified: state.cryptoVerified,
+        proof: state.cryptoProof
+      });
+    }
+
+    renderAll();
+  }
+
+  // --- Undo / Forward (Constitution: instant vs AI, consent request between humans) ---
+  function handleUndo() {
+    if (!state.undoStack.length) return;
+    if (state.mode === 'local' && countHumans() >= 2) {
+      openUndoConsent(seatName(state.activeSeat), () => applyUndo());
+      return;
+    }
+    if (state.mode === 'p2p' && state.p2p) {
+      if (countHumans() >= 2) {
+        state.p2p.broadcast({ type: 'cp_undo_req', seat: state.mySeat });
+        showToast(tr('undoRequestTitle') + '…');
+        return;
+      }
+    }
+    applyUndo();
+  }
+
+  function applyUndo() {
+    const prev = state.undoStack.pop();
+    if (!prev) return;
+    state.redoStack.push(cloneSnapshot());
+    restoreSnapshot(prev);
+  }
+
+  function handleRedo() {
+    if (!state.redoStack.length) return;
+    const next = state.redoStack.pop();
+    state.undoStack.push(cloneSnapshot());
+    restoreSnapshot(next);
+  }
+
+  let undoConsentCallback = null;
+  function openUndoConsent(requesterName, onAccept) {
+    undoConsentCallback = onAccept;
+    $('undoReqDesc').textContent = tr('undoReqDesc', { name: requesterName });
+    const dlg = $('undoReqDialog');
+    if (dlg && !dlg.open) dlg.showModal();
+  }
+
+  // --- Pass & Play Anti-Peek Curtain ---
+  function showPassCurtain(seatIdx) {
+    state.curtainPendingSeat = seatIdx;
+    $('curtainTitle').textContent = tr('curtainTitle');
+    $('curtainDesc').textContent = tr('curtainDesc', { name: seatName(seatIdx) });
+    $('passCurtain').hidden = false;
+    // Clear hand DOM immediately to guarantee zero visual leak
+    $('trayHand').replaceChildren();
+    ['Front', 'Middle', 'Back'].forEach(l => $('laneSlots' + l).replaceChildren());
+  }
+
+  function hidePassCurtain() {
+    state.curtainPendingSeat = null;
+    $('passCurtain').hidden = true;
+  }
+
+  // --- Online P2P Protocol (Mental Poker + Commit-Reveal + Spectator Privacy) ---
+  function initP2P(opts) {
+    if (!P2P) {
+      showToast(tr('offlineP2pWarn'));
+      return;
+    }
+    if (state.p2p) state.p2p.close();
+    state.mode = 'p2p';
+    state.isHost = Boolean(opts.isHost);
+    state.isSpectator = opts.role === 'spectator';
+    state.roomCode = P2P.normalizeRoomCode(opts.roomCode) || P2P.genRoomCode();
+    state.transportMode = opts.transport || state.transportMode || 'webrtc';
+    state.peerSeatMap = {};
+    state.mySeat = state.isHost ? 0 : 1;
+
+    const transport = new P2P.PeerTransport({
+      mode: state.transportMode,
+      roomCode: state.roomCode,
+      isHost: state.isHost,
+      role: state.isSpectator ? 'spectator' : 'player',
+      onStatus: (status, info) => {
+        if (status === 'ready' && state.isHost) {
+          updateP2PInfo();
+          startNewRound();
+        } else if (status === 'rejected') {
+          showToast(String(info));
+        } else if (status === 'error') {
+          showToast('P2P: ' + String(info));
+        }
+        renderAll();
+      },
+      onPeerJoin: (peerId, role) => {
+        if (!state.isHost) return;
+        if (role === 'spectator') {
+          transport.sendTo(peerId, {
+            type: 'cp_state_sync',
+            phase: state.phase,
+            rulesCode: C.encodeRules(state.rules),
+            commitHashes: state.commitHashes,
+            roundId: state.roundId,
+            hands: {},
+            reveals: {}
+          });
+          updateP2PInfo();
+          return;
+        }
+        // Assign an available AI seat to joining human player
+        let seat = state.peerSeatMap[peerId];
+        if (seat === undefined) {
+          seat = [1, 2, 3].find(s => !Object.values(state.peerSeatMap).includes(s));
+          if (seat === undefined) {
+            transport.sendTo(peerId, { type: '_rejected', reason: 'room_full' });
+            return;
+          }
+          state.peerSeatMap[peerId] = seat;
+          state.seats[seat].kind = 'remote';
+        }
+        // Clear any pending reconnect timer
+        if (state.reconnectTimers[seat]) {
+          clearTimeout(state.reconnectTimers[seat]);
+          delete state.reconnectTimers[seat];
+        }
+        // Deal this player their private encrypted hand ONLY
+        transport.sendTo(peerId, {
+          type: 'cp_deal_private',
+          roundId: state.roundId,
+          seat,
+          rulesCode: C.encodeRules(state.rules),
+          hand: state.initialHands[seat],
+          assistPolicy: state.assistPolicy,
+          commitHashes: state.commitHashes
+        });
+        updateP2PInfo();
+        renderAll();
+      },
+      onPeerLeave: (peerId, reason) => {
+        if (!state.isHost) return;
+        const seat = state.peerSeatMap[peerId];
+        if (seat === undefined) return;
+        if (reason === 'voluntary') {
+          delete state.peerSeatMap[peerId];
+          state.seats[seat].kind = 'ai';
+          if (state.phase === 'arranging' && !state.committedSettings[seat]) {
+            commitSeatInternal(seat, AI.chooseSetting(state.initialHands[seat], state.seats[seat].level, state.rules));
+            checkP2PAllCommitted();
+          }
+          showToast(tr('peerLeftHandover'));
+        } else {
+          showToast(tr('peerDisconnected'));
+          state.reconnectTimers[seat] = setTimeout(() => {
+            if (state.phase === 'arranging' && !state.committedSettings[seat]) {
+              state.seats[seat].kind = 'ai';
+              commitSeatInternal(seat, AI.chooseSetting(state.initialHands[seat], state.seats[seat].level, state.rules));
+              showToast(tr('peerTimeoutSettled'));
+              checkP2PAllCommitted();
+            }
+          }, P2P.RECONNECT_WINDOW_MS);
+        }
+        renderAll();
+      },
+      onMessage: (msg, fromPeer) => handleP2PMessage(msg, fromPeer)
+    });
+
+    state.p2p = transport;
+    transport.start();
+    updateP2PInfo();
+    renderAll();
+  }
+
+  function sendP2PDeals() {
+    if (!state.p2p || !state.isHost) return;
+    for (const [peerId, seat] of Object.entries(state.peerSeatMap)) {
+      state.p2p.sendTo(peerId, {
+        type: 'cp_deal_private',
+        roundId: state.roundId,
+        seat,
+        rulesCode: C.encodeRules(state.rules),
+        hand: state.initialHands[seat],
+        assistPolicy: state.assistPolicy,
+        commitHashes: state.commitHashes
+      });
+    }
+  }
+
+  function handleP2PMessage(msg, fromPeer) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'cp_deal_private' && !state.isHost && !state.isSpectator) {
+      state.roundId = msg.roundId;
+      state.mySeat = msg.seat;
+      state.activeSeat = msg.seat;
+      state.rules = C.decodeRules(msg.rulesCode);
+      state.assistPolicy = msg.assistPolicy || 'off';
+      state.initialHands = [[], [], [], []];
+      state.initialHands[msg.seat] = C.sortByRank(msg.hand);
+      state.drafts = [0, 1, 2, 3].map(() => ({ front: [], middle: [], back: [], special: null }));
+      state.committedSettings = [null, null, null, null];
+      state.commitHashes = msg.commitHashes || [null, null, null, null];
+      state.phase = 'arranging';
+      state.settlement = null;
+      renderAll();
+      return;
+    }
+    if (msg.type === 'cp_state_sync' && state.isSpectator) {
+      state.roundId = msg.roundId;
+      state.rules = C.decodeRules(msg.rulesCode);
+      state.commitHashes = msg.commitHashes || [null, null, null, null];
+      state.phase = msg.phase;
+      renderAll();
+      return;
+    }
+    if (msg.type === 'cp_commit') {
+      const seat = msg.seat;
+      if (state.isHost && state.peerSeatMap[fromPeer] !== seat) return;
+      state.commitHashes[seat] = msg.commitment;
+      if (state.isHost) {
+        state.p2p.broadcast({ type: 'cp_commit', roundId: state.roundId, seat, commitment: msg.commitment });
+        checkP2PAllCommitted();
+      }
+      renderSeats();
+      return;
+    }
+    if (msg.type === 'cp_reveal_req' && !state.isHost && !state.isSpectator) {
+      const mySet = state.committedSettings[state.mySeat];
+      if (mySet) {
+        state.p2p.broadcast({
+          type: 'cp_reveal_private',
+          roundId: state.roundId,
+          seat: state.mySeat,
+          salt: state.commitSalts[state.mySeat],
+          setting: mySet
+        });
+      }
+      return;
+    }
+    if (msg.type === 'cp_reveal_private' && state.isHost) {
+      const seat = msg.seat;
+      if (state.peerSeatMap[fromPeer] !== seat) return;
+      if (!C.verifyCommitment(state.roundId, seat, msg.setting, msg.salt, state.commitHashes[seat])) {
+        showToast('Commit mismatch detected!');
+        return;
+      }
+      state.committedSettings[seat] = msg.setting;
+      state.commitSalts[seat] = msg.salt;
+      if (state.committedSettings.every(Boolean)) finalizeRound();
+      return;
+    }
+    if (msg.type === 'cp_showdown' && !state.isHost) {
+      state.committedSettings = msg.settings;
+      state.settlement = msg.settlement;
+      state.phase = 'ended';
+      state.cryptoProof = msg.proof || null;
+      state.cryptoVerified = msg.proof ? MP.verifyProofBundle(msg.proof).ok : Boolean(msg.cryptoVerified);
+      renderAll();
+      return;
+    }
+    if (msg.type === 'cp_undo_req') {
+      openUndoConsent(seatName(msg.seat), () => {
+        state.p2p.broadcast({ type: 'cp_undo_ack', accepted: true });
+        applyUndo();
+      });
+      return;
+    }
+    if (msg.type === 'cp_undo_ack') {
+      if (msg.accepted) applyUndo();
+      else showToast(tr('undoDenied'));
+    }
+  }
+
+  function checkP2PAllCommitted() {
+    if (!state.isHost || !state.p2p) return;
+    const allLocked = [0, 1, 2, 3].every(i => Boolean(state.commitHashes[i]));
+    if (!allLocked) return;
+    if (state.committedSettings.every(Boolean)) {
+      finalizeRound();
+    } else {
+      state.p2p.broadcast({ type: 'cp_reveal_req', roundId: state.roundId });
+    }
+  }
+
+  function updateP2PInfo() {
+    const info = $('p2pRoomInfo');
+    const leaveRow = $('p2pLeaveRow');
+    if (!info) return;
+    if (state.mode !== 'p2p' || !state.roomCode) {
+      info.hidden = true;
+      if (leaveRow) leaveRow.hidden = true;
+      return;
+    }
+    const count = 1 + Object.keys(state.peerSeatMap).length;
+    info.hidden = false;
+    info.textContent = tr('roomCreated', { room: state.roomCode, c: state.isHost ? count : '?' });
+    if (leaveRow) leaveRow.hidden = false;
+  }
+
+  // --- Rendering ---
+  function seatName(i) {
+    const s = state.seats[i];
+    if (!s) return 'P' + (i + 1);
+    return tr(s.nameKey || 'you');
+  }
+
+  function catLabel(ev) {
+    if (!ev) return '—';
+    return tr('cat' + ev.cat);
+  }
+
+  function specialLabel(id) {
+    const def = C.SPECIAL_MAP[id];
+    return def ? tr(def.key) : id;
+  }
+
+  function renderTopBadges() {
+    const badge = $('modeBadge');
+    if (badge) {
+      if (state.isSpectator) badge.textContent = tr('modeSpectate');
+      else if (state.mode === 'puzzle') badge.textContent = tr('modePuzzle');
+      else if (state.mode === 'p2p') badge.textContent = tr('modeP2P') + ' · ' + state.roomCode;
+      else if (state.mode === 'local') badge.textContent = tr('modeLocal');
+      else badge.textContent = tr('modeSolo');
+    }
+    const cryptoBadge = $('cryptoBadge');
+    const hostAiBadge = $('hostAiBadge');
+    if (state.mode === 'p2p') {
+      cryptoBadge.hidden = false;
+      cryptoBadge.textContent = state.cryptoVerified ? tr('cryptoVerifiedBadge') : tr('cryptoPendingBadge');
+      const hasAi = state.seats.some(s => s.kind === 'ai');
+      hostAiBadge.hidden = !hasAi;
+      hostAiBadge.textContent = tr('hostAiNotice');
+    } else {
+      cryptoBadge.hidden = true;
+      hostAiBadge.hidden = true;
+    }
+  }
+
+  function renderSeats() {
+    const scores = activeScores();
+    for (let i = 1; i <= 3; i++) {
+      const el = $('seat' + i);
+      if (!el) continue;
+      $('seat' + i + 'Name').textContent = seatName(i);
+      const role = state.seats[i].kind === 'ai' ? tr('seatAI') + ' L' + state.seats[i].level :
+                   state.seats[i].kind === 'remote' ? tr('seatRemote') : tr('seatHuman');
+      $('seat' + i + 'Role').textContent = role;
+      const locked = Boolean(state.commitHashes[i] || state.committedSettings[i]);
+      el.classList.toggle('locked', locked);
+      $('seat' + i + 'Status').textContent = locked ? tr('statusLocked') : tr('statusThinking');
+      $('seat' + i + 'Score').textContent = (scores[i] > 0 ? '+' : '') + scores[i];
+    }
+    const me = currentViewSeat();
+    $('seat0Name').textContent = seatName(me);
+    $('seat0Role').textContent = state.isSpectator ? tr('modeSpectate') : tr('seatHuman');
+    $('seat0Count').textContent = String(getUnplaced(me).length);
+    $('seat0Score').textContent = (scores[me] > 0 ? '+' : '') + scores[me];
+  }
+
+  function makeCardEl(cardId, extraClass, onClick, dragMeta) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = extraClass;
+    btn.setAttribute('aria-label', PC.cardLabel(cardId));
+    btn.innerHTML = PC.renderCardSVG(cardId, {
+      fourColor: state.fourColor,
+      selected: state.swapPick && state.swapPick.card === cardId
+    });
+    btn.onclick = onClick;
+    if (dragMeta) {
+      btn.draggable = true;
+      btn.ondragstart = ev => {
+        ev.dataTransfer.setData('text/plain', JSON.stringify(dragMeta));
+        ev.dataTransfer.effectAllowed = 'move';
+      };
+    }
+    return btn;
+  }
+
+  function attachDropZone(el, target) {
+    el.ondragover = ev => { ev.preventDefault(); el.classList.add('drag-over'); };
+    el.ondragleave = () => el.classList.remove('drag-over');
+    el.ondrop = ev => {
+      ev.preventDefault();
+      el.classList.remove('drag-over');
+      let data;
+      try { data = JSON.parse(ev.dataTransfer.getData('text/plain')); } catch { return; }
+      if (!data || !Number.isInteger(data.card)) return;
+      if (target.kind === 'lane-empty') {
+        placeCardIntoLane(data.card, target.lane);
+      } else if (target.kind === 'slot-card') {
+        swapCards(data, { loc: target.lane, card: target.card });
+      } else if (target.kind === 'tray' && data.loc !== 'tray') {
+        removeCardToTray(data.card, data.loc);
+      }
+    };
+  }
+
+  function renderBoard() {
+    const seat = currentViewSeat();
+    const draft = state.drafts[seat];
+    const hiddenByCurtain = state.curtainPendingSeat !== null;
+
+    // Puzzle & Special banners
+    const pzBanner = $('puzzleBanner');
+    if (state.puzzleId) {
+      const pz = C.resolvePuzzle(state.puzzleId);
+      pzBanner.hidden = false;
+      $('puzzleTitle').textContent = pz ? tr(pz.titleKey) : '';
+    } else {
+      pzBanner.hidden = true;
+    }
+
+    const spBanner = $('specialBanner');
+    const detectedSp = !hiddenByCurtain && !state.isSpectator ? C.detectSpecialHand(state.initialHands[seat], state.rules) : null;
+    if (detectedSp && state.phase === 'arranging') {
+      spBanner.hidden = false;
+      $('specialText').textContent = tr('specialBannerMsg', { name: specialLabel(detectedSp.id), pts: detectedSp.points });
+    } else {
+      spBanner.hidden = true;
+    }
+
+    const laneInfos = [
+      { key: 'front', cap: 3, capId: 'Front' },
+      { key: 'middle', cap: 5, capId: 'Middle' },
+      { key: 'back', cap: 5, capId: 'Back' }
+    ];
+
+    let frontEval = null, midEval = null, backEval = null;
+    if (!hiddenByCurtain) {
+      if (draft.front.length === 3) frontEval = C.evaluateHand(draft.front, state.rules);
+      if (draft.middle.length === 5) midEval = C.evaluateHand(draft.middle, state.rules);
+      if (draft.back.length === 5) backEval = C.evaluateHand(draft.back, state.rules);
+    }
+
+    const fullComplete = draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5;
+    const foulCheck = (fullComplete && !draft.special) ? C.checkFoul(draft, state.rules) : null;
+
+    for (const info of laneInfos) {
+      const row = $('laneRow' + info.capId);
+      row.classList.toggle('active-target', state.phase === 'arranging' && state.targetLane === info.key && !draft.special);
+      const isFoulEdge = foulCheck && foulCheck.foul && (
+        (foulCheck.reason === 'front_gt_middle' && (info.key === 'front' || info.key === 'middle')) ||
+        (foulCheck.reason === 'middle_gt_back' && (info.key === 'middle' || info.key === 'back'))
+      );
+      row.classList.toggle('foul-edge', Boolean(isFoulEdge));
+
+      const cards = draft[info.key];
+      $('laneCount' + info.capId).textContent = cards.length + '/' + info.cap;
+      const ev = info.key === 'front' ? frontEval : info.key === 'middle' ? midEval : backEval;
+      const tagEl = $('laneTag' + info.capId);
+      if (ev) {
+        const pts = C.laneWinPoints(info.key, ev, state.rules);
+        tagEl.textContent = catLabel(ev) + (pts > 1 ? ' +' + pts : '');
+      } else if (draft.special) {
+        tagEl.textContent = specialLabel(draft.special);
+      } else {
+        tagEl.textContent = '—';
+      }
+
+      const slotsBox = $('laneSlots' + info.capId);
+      slotsBox.replaceChildren();
+      if (!hiddenByCurtain) {
+        for (let i = 0; i < info.cap; i++) {
+          if (i < cards.length) {
+            const cid = cards[i];
+            const btn = makeCardEl(cid, 'slot-card-btn', () => {
+              if (!state.swapPick) {
+                state.swapPick = { loc: info.key, card: cid };
+                renderBoard();
+                renderTray();
+              } else if (state.swapPick.card === cid) {
+                removeCardToTray(cid, info.key);
+              } else {
+                swapCards(state.swapPick, { loc: info.key, card: cid });
+              }
+            }, { loc: info.key, card: cid });
+            attachDropZone(btn, { kind: 'slot-card', lane: info.key, card: cid });
+            slotsBox.appendChild(btn);
+          } else {
+            const empty = document.createElement('button');
+            empty.type = 'button';
+            empty.className = 'slot-empty';
+            empty.setAttribute('aria-label', tr('lane' + info.capId) + ' slot');
+            empty.onclick = () => {
+              if (state.swapPick) {
+                placeCardIntoLane(state.swapPick.card, info.key);
+              } else {
+                state.targetLane = info.key;
+                renderBoard();
+              }
+            };
+            attachDropZone(empty, { kind: 'lane-empty', lane: info.key });
+            slotsBox.appendChild(empty);
+          }
+        }
+      }
+    }
+
+    // Foul prevention status bar
+    const bar = $('foulStatusBar');
+    bar.className = 'foul-bar';
+    const unplacedLen = getUnplaced(seat).length;
+    if (draft.special && detectedSp) {
+      bar.classList.add('ok');
+      bar.textContent = tr('foulSpecial', { name: specialLabel(draft.special), pts: detectedSp.points });
+    } else if (!fullComplete) {
+      bar.classList.add('neutral');
+      bar.textContent = tr('foulNeedMore', { n: unplacedLen });
+    } else if (foulCheck && foulCheck.foul) {
+      bar.classList.add('foul');
+      bar.textContent = foulCheck.reason === 'front_gt_middle' ? tr('foulFrontMid') : tr('foulMidBack');
+    } else {
+      bar.classList.add('ok');
+      bar.textContent = tr('foulOk');
+    }
+
+    // Submit button gating
+    const submitBtn = $('submitBtn');
+    const alreadyLocked = Boolean(state.committedSettings[seat]);
+    const foulBlocked = foulCheck && foulCheck.foul && state.rules.foulPolicy === 'block';
+    const ready = Boolean(draft.special || (fullComplete && !foulBlocked));
+    submitBtn.disabled = state.phase !== 'arranging' || state.isSpectator || alreadyLocked || !ready;
+    $('arrangeHint').textContent = tr('arrangeHintText');
+  }
+
+  function renderTray() {
+    const tray = $('trayHand');
+    tray.replaceChildren();
+    attachDropZone(tray, { kind: 'tray' });
+    if (state.curtainPendingSeat !== null || state.isSpectator) return;
+    const cards = getUnplaced(currentViewSeat());
+    for (const cid of cards) {
+      const btn = makeCardEl(cid, 'tray-card-btn', () => {
+        if (state.swapPick && state.swapPick.loc !== 'tray') {
+          swapCards(state.swapPick, { loc: 'tray', card: cid });
+          return;
+        }
+        const draft = state.drafts[currentViewSeat()];
+        const lane = pickNextTargetLane(draft);
+        if (draft[lane].length < laneCapacity(lane)) {
+          placeCardIntoLane(cid, lane);
+        } else {
+          state.swapPick = { loc: 'tray', card: cid };
+          renderBoard();
+          renderTray();
+        }
+      }, { loc: 'tray', card: cid });
+      tray.appendChild(btn);
+    }
+  }
+
+  function renderScoreboardAndLog() {
+    const grid = $('scoreboardGrid');
+    grid.replaceChildren();
+    const scores = activeScores();
+    for (let i = 0; i < 4; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'sb-cell';
+      const nm = document.createElement('span');
+      nm.className = 'sb-name';
+      nm.textContent = seatName(i);
+      const val = document.createElement('span');
+      val.className = 'sb-val ' + (scores[i] > 0 ? 'pos' : scores[i] < 0 ? 'neg' : '');
+      val.dir = 'ltr';
+      val.textContent = (scores[i] > 0 ? '+' : '') + scores[i];
+      cell.append(nm, val);
+      grid.appendChild(cell);
+    }
+    $('scoreScopeNote').textContent = (state.mode === 'solo' || state.mode === 'puzzle') ? tr('scoreSoloScope') : tr('scoreMultiScope');
+
+    const log = $('roundLog');
+    log.replaceChildren();
+    if (!state.roundHistory.length) {
+      const li = document.createElement('li');
+      li.className = 'rl-detail';
+      li.textContent = tr('emptyLog');
+      log.appendChild(li);
+      return;
+    }
+    for (const r of state.roundHistory) {
+      const li = document.createElement('li');
+      const top = document.createElement('div');
+      top.className = 'rl-top';
+      top.textContent = '#' + r.roundNum + '  ' + r.totals.map((v, i) => seatName(i).slice(0, 2) + ':' + (v > 0 ? '+' : '') + v).join(' ');
+      li.appendChild(top);
+      const detParts = [];
+      for (const sh of r.shoots) detParts.push(tr('shootBadge', { a: seatName(sh.from), b: seatName(sh.to) }));
+      for (const hr of r.homeruns) detParts.push(tr('homerunBadge', { a: seatName(hr) }));
+      if (r.cryptoVerified) detParts.push('✓SRA');
+      if (detParts.length) {
+        const det = document.createElement('div');
+        det.className = 'rl-detail';
+        det.textContent = detParts.join(' · ');
+        li.appendChild(det);
+      }
+      log.appendChild(li);
+    }
+  }
+
+  function renderShowdown() {
+    const overlay = $('roundResult');
+    if (state.phase !== 'ended' || !state.settlement) {
+      overlay.hidden = true;
+      return;
+    }
+    overlay.hidden = false;
+    const s = state.settlement;
+    $('resultHeadline').textContent = tr('showdownTitle');
+    const step = state.showdownStep;
+    $('resultStepLabel').textContent = step === 'all' ? tr('stepLabelAll') : tr(['laneFront', 'laneMiddle', 'laneBack'][step]);
+    $('resultSub').textContent = tr('preset' + (state.rules.preset === 'hk' ? 'HK' : state.rules.preset === 'standard' ? 'Standard' : state.rules.preset === 'casual' ? 'Casual' : 'Taiwan'));
+
+    const rc = $('resultCrypto');
+    if (state.cryptoVerified) {
+      rc.hidden = false;
+      rc.textContent = tr('cryptoVerifiedBadge');
+    } else {
+      rc.hidden = true;
+    }
+
+    const evBox = $('resultEvents');
+    evBox.replaceChildren();
+    for (const sh of s.shoots) {
+      const b = document.createElement('span');
+      b.className = 'event-badge';
+      b.textContent = tr('shootBadge', { a: seatName(sh.from), b: seatName(sh.to) });
+      evBox.appendChild(b);
+    }
+    for (const hr of s.homeruns) {
+      const b = document.createElement('span');
+      b.className = 'event-badge homerun';
+      b.textContent = tr('homerunBadge', { a: seatName(hr) });
+      evBox.appendChild(b);
+    }
+
+    document.querySelectorAll('.step-btn').forEach(btn => {
+      btn.classList.toggle('active', String(btn.getAttribute('data-step')) === String(step));
+    });
+
+    const scoresBox = $('resultScores');
+    scoresBox.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      const row = document.createElement('div');
+      row.className = 'rs-row';
+      const v = s.totals[i];
+      const lbl = document.createElement('span');
+      lbl.textContent = seatName(i);
+      const val = document.createElement('span');
+      val.dir = 'ltr';
+      val.className = v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+      val.textContent = (v > 0 ? '+' : '') + v;
+      row.append(lbl, val);
+      scoresBox.appendChild(row);
+    }
+
+    const handsBox = $('showdownHands');
+    handsBox.replaceChildren();
+    const shortKeys = ['laneShortF', 'laneShortM', 'laneShortB'];
+    for (let i = 0; i < 4; i++) {
+      const st = state.committedSettings[i];
+      const evObj = s.evals[i];
+      const card = document.createElement('div');
+      card.className = 'sd-player';
+      const head = document.createElement('div');
+      head.className = 'sd-player-head';
+      const left = document.createElement('span');
+      left.textContent = seatName(i) + (st.special ? ' · ★ ' + specialLabel(st.special) : (evObj.foul ? ' · ' + tr('foulBadge', { a: '' }).trim() : ''));
+      const right = document.createElement('span');
+      right.dir = 'ltr';
+      right.textContent = (s.totals[i] > 0 ? '+' : '') + s.totals[i];
+      head.append(left, right);
+      card.appendChild(head);
+
+      if (!st.special) {
+        const lanes = [st.front, st.middle, st.back];
+        const laneEvals = [evObj.frontEval, evObj.middleEval, evObj.backEval];
+        for (let l = 0; l < 3; l++) {
+          const lr = document.createElement('div');
+          lr.className = 'sd-lane' + (step === l ? ' highlight' : '');
+          const lLbl = document.createElement('span');
+          lLbl.className = 'sd-lane-lbl';
+          lLbl.textContent = tr(shortKeys[l]);
+          const cardsTxt = document.createElement('span');
+          cardsTxt.className = 'sd-cards-txt';
+          cardsTxt.textContent = lanes[l].map(PC.cardLabel).join(' ');
+          const catTxt = document.createElement('span');
+          catTxt.className = 'sd-lane-cat';
+          catTxt.textContent = laneEvals[l] ? catLabel(laneEvals[l]) : '—';
+          const ptsTxt = document.createElement('span');
+          const lp = s.laneTotals[i][l];
+          ptsTxt.className = 'sd-lane-pts ' + (lp > 0 ? 'pos' : lp < 0 ? 'neg' : '');
+          ptsTxt.dir = 'ltr';
+          ptsTxt.textContent = (lp > 0 ? '+' : '') + lp;
+          lr.append(lLbl, cardsTxt, catTxt, ptsTxt);
+          card.appendChild(lr);
+        }
+      }
+      handsBox.appendChild(card);
+    }
+  }
+
+  // --- Evaluation Panel ("◎ 評估") — strictly non-recursive! ---
+  function refreshEval() {
+    const seat = currentViewSeat();
+    if (!canUseEvalForSeat(seat) || state.curtainPendingSeat !== null || !state.initialHands[seat].length) {
+      state.lastEval = null;
+      renderEvalBody();
+      return;
+    }
+    const draft = state.drafts[seat];
+    const key = seat + '|' + state.roundId + '|' + C.encodeRules(state.rules) + '|' +
+                (draft.special || (draft.front.join(',') + '/' + draft.middle.join(',') + '/' + draft.back.join(',')));
+    if (key !== state.lastEvalKey) {
+      state.lastEvalKey = key;
+      const curArg = draft.special ? draft : (draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5 ? draft : null);
+      state.lastEval = AI.evaluateArrangements(state.initialHands[seat], curArg, state.rules, { worlds: 24 });
+    }
+    renderEvalBody();
+  }
+
+  function formatSettingLine(item) {
+    if (item.special) return '★ ' + specialLabel(item.special);
+    return item.front.map(PC.cardLabel).join(' ') + ' │ ' +
+           item.middle.map(PC.cardLabel).join(' ') + ' │ ' +
+           item.back.map(PC.cardLabel).join(' ');
+  }
+
+  function renderEvalBody() {
+    const pill = $('evalStatusTag');
+    const body = $('evalBody');
+    const mBar = $('mobileEvalBar');
+    $('evalToggleBtn').setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
+    pill.textContent = state.evalOpen ? tr('evalOn') : tr('evalOff');
+    pill.classList.toggle('on', state.evalOpen);
+
+    if (!state.evalOpen) {
+      body.replaceChildren();
+      const p = document.createElement('p');
+      p.className = 'eval-empty';
+      p.textContent = tr('evalPrompt');
+      body.appendChild(p);
+      mBar.hidden = true;
+      return;
+    }
+
+    const res = state.lastEval;
+    body.replaceChildren();
+    if (!res) {
+      mBar.hidden = true;
+      return;
+    }
+
+    const sum = document.createElement('div');
+    sum.className = 'eval-summary';
+    const left = document.createElement('div');
+    left.innerHTML = '<strong>' + tr('evalBest') + '</strong><br><small>' + tr('evalWorlds', { n: res.worlds }) + '</small>';
+    const right = document.createElement('div');
+    right.className = 'eval-rate';
+    right.dir = 'ltr';
+    right.textContent = (res.best.ev >= 0 ? '+' : '') + res.best.ev.toFixed(2);
+    sum.append(left, right);
+    body.appendChild(sum);
+
+    if (res.current && res.current.valid) {
+      const gap = res.deltaEV;
+      const cmp = document.createElement('div');
+      cmp.className = 'eval-summary';
+      const cl = document.createElement('span');
+      cl.textContent = tr('evalGap');
+      const cr = document.createElement('span');
+      cr.dir = 'ltr';
+      cr.className = 'eval-delta ' + (gap >= -0.2 ? 'good' : 'bad');
+      cr.textContent = (gap >= 0 ? '+' : '') + gap.toFixed(2);
+      cmp.append(cl, cr);
+      body.appendChild(cmp);
+      mBar.hidden = false;
+      mBar.textContent = '◎ ' + tr('evalBest') + ' ' + (res.best.ev >= 0 ? '+' : '') + res.best.ev.toFixed(1) + ' · Δ' + gap.toFixed(1);
+    } else if (res.current && res.current.foul) {
+      const w = document.createElement('div');
+      w.className = 'eval-warn';
+      w.textContent = tr('evalFoulWarn');
+      body.appendChild(w);
+      mBar.hidden = false;
+      mBar.textContent = '◎ ' + tr('evalFoulWarn');
+    } else {
+      const n = document.createElement('p');
+      n.className = 'eval-empty';
+      n.textContent = tr('evalNeedComplete');
+      body.appendChild(n);
+      mBar.hidden = false;
+      mBar.textContent = '◎ ' + tr('evalBest') + ': ' + (res.best.ev >= 0 ? '+' : '') + res.best.ev.toFixed(1) + ' EV';
+    }
+
+    for (let i = 0; i < res.top3.length; i++) {
+      const item = res.top3[i];
+      const box = document.createElement('div');
+      box.className = 'eval-item';
+      const head = document.createElement('div');
+      head.className = 'eval-item-head';
+      const title = document.createElement('span');
+      title.textContent = '#' + (i + 1) + '  EV ' + (item.ev >= 0 ? '+' : '') + item.ev.toFixed(2);
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'mini-btn';
+      applyBtn.textContent = tr('evalApply');
+      applyBtn.disabled = state.phase !== 'arranging' || state.isSpectator;
+      applyBtn.onclick = () => applySettingToDraft(currentViewSeat(), item);
+      head.append(title, applyBtn);
+      const lines = document.createElement('div');
+      lines.className = 'eval-lanes-txt';
+      lines.textContent = formatSettingLine(item);
+      const probs = document.createElement('div');
+      probs.className = 'eval-probs';
+      probs.textContent = tr('evalWinRates', {
+        f: Math.round(item.frontWin * 100),
+        m: Math.round(item.midWin * 100),
+        b: Math.round(item.backWin * 100),
+        s: Math.round(item.shootRate * 100)
+      });
+      box.append(head, lines, probs);
+      body.appendChild(box);
+    }
+  }
+
+  function renderToolbar() {
+    $('undoBtn').disabled = state.undoStack.length === 0;
+    $('redoBtn').disabled = state.redoStack.length === 0;
+  }
+
+  function renderAll() {
+    renderTopBadges();
+    renderSeats();
+    renderBoard();
+    renderTray();
+    renderScoreboardAndLog();
+    renderShowdown();
+    renderToolbar();
+    if (state.evalOpen) refreshEval();
+    else renderEvalBody();
+  }
+
+  // --- Dialogs: Mode/Rules, IO Record, Puzzles, Share+QR ---
+  function renderSeatConfigUI() {
+    const box = $('seatConfigBox');
+    box.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      const row = document.createElement('div');
+      row.className = 'seat-cfg-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = seatName(i);
+      const selKind = document.createElement('select');
+      selKind.className = 'ctrl-select';
+      for (const [v, t] of [['human', tr('seatHuman')], ['ai', tr('seatAI')]]) {
+        const o = document.createElement('option'); o.value = v; o.textContent = t; selKind.appendChild(o);
+      }
+      selKind.value = state.seats[i].kind === 'ai' ? 'ai' : 'human';
+      const selLv = document.createElement('select');
+      selLv.className = 'ctrl-select';
+      for (let lv = 1; lv <= 6; lv++) {
+        const o = document.createElement('option'); o.value = String(lv); o.textContent = 'L' + lv; selLv.appendChild(o);
+      }
+      selLv.value = String(state.seats[i].level);
+      selLv.disabled = selKind.value !== 'ai';
+      selKind.onchange = () => {
+        state.seats[i].kind = selKind.value;
+        selLv.disabled = selKind.value !== 'ai';
+      };
+      selLv.onchange = () => { state.seats[i].level = Number(selLv.value); };
+      row.append(lbl, selKind, selLv);
+      box.appendChild(row);
+    }
+  }
+
+  function syncRulesToForm(r) {
+    $('rWheelRule').value = r.a2345Rule;
+    $('rTieBreak').value = r.tieBreak;
+    $('rShootRule').value = r.shootRule;
+    $('rHomerunRule').value = r.homerunRule;
+    $('rFoulPolicy').value = r.foulPolicy;
+    $('rFrontTrips').value = String(r.frontTripsPts);
+    $('rMidFH').value = String(r.midFullHousePts);
+    $('rMidQuads').value = String(r.midQuadsPts);
+    $('rMidSF').value = String(r.midSFPts);
+    $('rBackQuads').value = String(r.backQuadsPts);
+    $('rBackSF').value = String(r.backSFPts);
+    $('rSpDragon').checked = r.spDragon;
+    $('rSpThreeSF').checked = r.spThreeSF;
+    $('rSpSixPairs').checked = r.spSixPairs;
+    $('rSpThreeStraights').checked = r.spThreeStraights;
+    $('rSpThreeFlushes').checked = r.spThreeFlushes;
+    $('rSpExtra').checked = r.spExtra;
+    document.querySelectorAll('#presetSegRow .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-preset') === r.preset);
+    });
+  }
+
+  function readRulesFromForm() {
+    const activePresetBtn = document.querySelector('#presetSegRow .seg-btn.active');
+    return C.normalizeRules({
+      preset: activePresetBtn ? activePresetBtn.getAttribute('data-preset') : 'taiwan',
+      a2345Rule: $('rWheelRule').value,
+      tieBreak: $('rTieBreak').value,
+      shootRule: $('rShootRule').value,
+      homerunRule: $('rHomerunRule').value,
+      foulPolicy: $('rFoulPolicy').value,
+      frontTripsPts: Number($('rFrontTrips').value),
+      midFullHousePts: Number($('rMidFH').value),
+      midQuadsPts: Number($('rMidQuads').value),
+      midSFPts: Number($('rMidSF').value),
+      backQuadsPts: Number($('rBackQuads').value),
+      backSFPts: Number($('rBackSF').value),
+      spDragon: $('rSpDragon').checked,
+      spThreeSF: $('rSpThreeSF').checked,
+      spSixPairs: $('rSpSixPairs').checked,
+      spThreeStraights: $('rSpThreeStraights').checked,
+      spThreeFlushes: $('rSpThreeFlushes').checked,
+      spExtra: $('rSpExtra').checked
+    });
+  }
+
+  function openModeDialog() {
+    renderSeatConfigUI();
+    syncRulesToForm(state.rules);
+    $('assistPolicySelect').value = state.assistPolicy;
+    document.querySelectorAll('#modeSegRow .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-mode') === (state.mode === 'puzzle' ? 'solo' : state.mode));
+    });
+    $('p2pLobbyBox').hidden = state.mode !== 'p2p';
+    updateP2PInfo();
+    $('modeDialog').showModal();
+  }
+
+  function openPuzzleDialog() {
+    const list = $('puzzleList');
+    list.replaceChildren();
+    for (const pz of C.PUZZLES) {
+      const item = document.createElement('div');
+      item.className = 'puzzle-item';
+      const h = document.createElement('h3');
+      h.textContent = tr(pz.titleKey);
+      const p = document.createElement('p');
+      p.textContent = tr(pz.descKey);
+      const acts = document.createElement('div');
+      acts.className = 'puzzle-item-actions';
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'act-btn primary';
+      loadBtn.textContent = tr('loadPuzzleBtn');
+      loadBtn.onclick = () => {
+        loadPuzzle(pz.id);
+        $('puzzleDialog').close();
+      };
+      const qrBtn = document.createElement('button');
+      qrBtn.type = 'button';
+      qrBtn.className = 'act-btn';
+      qrBtn.textContent = tr('sharePuzzleBtn');
+      qrBtn.onclick = () => {
+        $('puzzleDialog').close();
+        openShareDialog(pz.id);
+      };
+      acts.append(loadBtn, qrBtn);
+      item.append(h, p, acts);
+      list.appendChild(item);
+    }
+    $('puzzleDialog').showModal();
+  }
+
+  function loadPuzzle(id) {
+    const pz = C.resolvePuzzle(id);
+    if (!pz) return;
+    state.mode = 'puzzle';
+    state.puzzleId = pz.id;
+    state.seats = [
+      { kind: 'human', level: state.globalLevel, nameKey: 'you' },
+      { kind: 'ai', level: state.globalLevel, nameKey: 'west' },
+      { kind: 'ai', level: state.globalLevel, nameKey: 'north' },
+      { kind: 'ai', level: state.globalLevel, nameKey: 'east' }
+    ];
+    state.rules = C.normalizeRules(C.RULE_PRESETS[pz.rules] || C.RULE_PRESETS.taiwan);
+    startNewRound({ keepPuzzle: true });
+    renderRuleTag();
+    showToast(tr(pz.titleKey));
+  }
+
+  function buildShareUrl(puzzleId) {
+    const base = location.origin + location.pathname;
+    const params = new URLSearchParams();
+    if (state.mode === 'p2p' && state.roomCode) params.set('room', state.roomCode);
+    const hash = new URLSearchParams();
+    hash.set('r', C.encodeRules(state.rules));
+    if (puzzleId) hash.set('p', puzzleId);
+    const q = params.toString();
+    return (location.protocol === 'file:' ? 'https://peterkuo.github.io/chinese-poker/' : base) +
+           (q ? '?' + q : '') + '#' + hash.toString();
+  }
+
+  function openShareDialog(puzzleId) {
+    const targetUrl = buildShareUrl(puzzleId || state.puzzleId);
+    const desc = state.mode === 'p2p' && state.roomCode
+      ? tr('shareRoomDesc', { room: state.roomCode })
+      : puzzleId
+        ? tr('sharePuzzleDesc', { title: tr(C.resolvePuzzle(puzzleId).titleKey) })
+        : tr('shareDefaultDesc');
+    $('shareDesc').textContent = desc;
+    $('shareUrlInput').value = targetUrl;
+    const qrBox = $('shareQrBox');
+    qrBox.replaceChildren();
+    try {
+      const qr = window.QrEncode(targetUrl, 'M');
+      qrBox.innerHTML = qr.toSvg({ pixelSize: 184, margin: 2 });
+    } catch {
+      qrBox.textContent = targetUrl;
+    }
+    const nativeBtn = $('shareNativeBtn');
+    nativeBtn.hidden = !navigator.share;
+    $('shareDialog').showModal();
+  }
+
+  function openIoDialog() {
+    $('ioTextarea').value = C.exportRecord(state);
+    $('ioStatus').textContent = '';
+    $('ioDialog').showModal();
+  }
+
+  async function copyText(str) {
+    try {
+      await navigator.clipboard.writeText(str);
+      showToast(tr('copiedToast'));
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(tr('copiedToast'));
+    }
+  }
+
+  function parseInitialParams() {
+    const q = new URLSearchParams(location.search);
+    const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (h.get('r')) state.rules = C.decodeRules(h.get('r'));
+    const pz = h.get('p');
+    const room = q.get('room');
+    if (pz && C.resolvePuzzle(pz)) {
+      loadPuzzle(pz);
+    } else if (room && P2P) {
+      initP2P({ isHost: false, roomCode: room, role: 'player', transport: 'webrtc' });
+    } else {
+      startNewRound();
+    }
+  }
+
+  // --- Wire Events ---
+  function bindEvents() {
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.onclick = () => { const d = $(btn.getAttribute('data-close')); if (d && d.open) d.close(); };
+    });
+
+    // Lane header click sets active target lane (or double-click clears lane)
+    ['Front', 'Middle', 'Back'].forEach(capId => {
+      const key = capId.toLowerCase();
+      $('laneHead' + capId).onclick = () => {
+        state.targetLane = key;
+        renderBoard();
+      };
+      $('laneHead' + capId).ondblclick = () => {
+        const seat = currentViewSeat();
+        if (state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat]) {
+          state.drafts[seat][key] = [];
+          state.drafts[seat].special = null;
+          state.targetLane = key;
+          state.lastEvalKey = '';
+          renderAll();
+        }
+      };
+    });
+
+    $('submitBtn').onclick = submitCurrentDraft;
+    $('suggestBtn').onclick = () => {
+      const seat = currentViewSeat();
+      if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+      if (!canUseEvalForSeat(seat)) { showToast(tr('assistOff')); return; }
+      const best = AI.chooseSetting(state.initialHands[seat], 6, state.rules);
+      applySettingToDraft(seat, best);
+    };
+    $('sortBtn').onclick = () => {
+      state.sortMode = state.sortMode === 'rank' ? 'suit' : 'rank';
+      $('sortBtn').textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
+      renderTray();
+    };
+    $('clearBtn').onclick = () => {
+      const seat = currentViewSeat();
+      if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+      state.drafts[seat] = { front: [], middle: [], back: [], special: null };
+      state.targetLane = 'front';
+      state.swapPick = null;
+      state.lastEvalKey = '';
+      renderAll();
+    };
+    $('declareSpecialBtn').onclick = () => {
+      const seat = currentViewSeat();
+      const sp = C.detectSpecialHand(state.initialHands[seat], state.rules);
+      if (!sp) return;
+      applySettingToDraft(seat, { front: [], middle: [], back: [], special: sp.id });
+    };
+    $('puzzleTipBtn').onclick = () => {
+      const pz = C.resolvePuzzle(state.puzzleId);
+      if (pz) showToast(pz.tip);
+    };
+
+    $('undoBtn').onclick = handleUndo;
+    $('redoBtn').onclick = handleRedo;
+    $('undoAcceptBtn').onclick = () => {
+      $('undoReqDialog').close();
+      if (undoConsentCallback) { const fn = undoConsentCallback; undoConsentCallback = null; fn(); }
+    };
+    $('undoDeclineBtn').onclick = () => {
+      $('undoReqDialog').close();
+      undoConsentCallback = null;
+      if (state.mode === 'p2p' && state.p2p) state.p2p.broadcast({ type: 'cp_undo_ack', accepted: false });
+      showToast(tr('undoDenied'));
+    };
+
+    $('evalToggleBtn').onclick = () => {
+      state.evalOpen = !state.evalOpen;
+      if (state.evalOpen) refreshEval();
+      else renderEvalBody();
+    };
+    $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
+    $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
+    $('resultReplayBtn').onclick = () => { $('roundResult').hidden = true; };
+    $('resultShareBtn').onclick = () => openShareDialog(state.puzzleId);
+    $('modeBtn').onclick = openModeDialog;
+    $('shareBtn').onclick = () => openShareDialog(state.puzzleId);
+    $('help').onclick = () => $('helpDialog').showModal();
+    $('ioBtn').onclick = openIoDialog;
+    $('puzzleBtn').onclick = openPuzzleDialog;
+
+    document.querySelectorAll('.step-btn').forEach(btn => {
+      btn.onclick = () => {
+        const val = btn.getAttribute('data-step');
+        state.showdownStep = val === 'all' ? 'all' : Number(val);
+        renderShowdown();
+      };
+    });
+
+    $('resetScoreBtn').onclick = () => {
+      if (state.mode === 'solo' || state.mode === 'puzzle') state.soloScores = [0, 0, 0, 0];
+      else state.multiScores = [0, 0, 0, 0];
+      persist();
+      renderScoreboardAndLog();
+      renderSeats();
+    };
+
+    // Side Tabs (Desktop) & Mobile 3 Tabs (preserves all 3-5-5 drafts & selection!)
+    document.querySelectorAll('.side-tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.getAttribute('data-side-target');
+        state.sideTab = target;
+        $('paneSide').setAttribute('data-side-tab', target);
+        document.querySelectorAll('.side-tab-btn').forEach(b => {
+          const act = b.getAttribute('data-side-target') === target;
+          b.classList.toggle('active', act);
+          b.setAttribute('aria-selected', act ? 'true' : 'false');
+        });
+      };
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.getAttribute('data-tab-target');
+        state.mobileTab = target;
+        document.querySelector('.workspace').setAttribute('data-tab', target);
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
+      };
+    });
+
+    // Mode dialog switches
+    document.querySelectorAll('#modeSegRow .seg-btn').forEach(btn => {
+      btn.onclick = () => {
+        const m = btn.getAttribute('data-mode');
+        document.querySelectorAll('#modeSegRow .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+        $('p2pLobbyBox').hidden = m !== 'p2p';
+      };
+    });
+    document.querySelectorAll('#presetSegRow .seg-btn').forEach(btn => {
+      btn.onclick = () => {
+        const p = btn.getAttribute('data-preset');
+        syncRulesToForm(C.RULE_PRESETS[p] || C.RULE_PRESETS.taiwan);
+      };
+    });
+    $('applyModeBtn').onclick = () => {
+      const mBtn = document.querySelector('#modeSegRow .seg-btn.active');
+      const nextMode = mBtn ? mBtn.getAttribute('data-mode') : 'solo';
+      state.rules = readRulesFromForm();
+      state.assistPolicy = $('assistPolicySelect').value;
+      persist();
+      renderRuleTag();
+      $('modeDialog').close();
+      if (nextMode !== 'p2p') {
+        if (state.p2p) { state.p2p.close(); state.p2p = null; state.roomCode = ''; }
+        state.mode = nextMode;
+        state.isSpectator = false;
+        startNewRound();
+      }
+    };
+
+    $('createRoomBtn').onclick = () => {
+      state.rules = readRulesFromForm();
+      state.assistPolicy = $('assistPolicySelect').value;
+      initP2P({ isHost: true, role: 'player', transport: $('p2pTransportSelect').value });
+    };
+    $('joinRoomBtn').onclick = () => {
+      const code = $('joinRoomInput').value;
+      if (!code.trim()) return;
+      initP2P({ isHost: false, roomCode: code, role: 'player', transport: $('p2pTransportSelect').value });
+    };
+    $('spectateBtn').onclick = () => {
+      const code = $('joinRoomInput').value;
+      if (!code.trim()) return;
+      initP2P({ isHost: false, roomCode: code, role: 'spectator', transport: $('p2pTransportSelect').value });
+    };
+    $('leaveToAiBtn').onclick = () => {
+      if (state.p2p) { state.p2p.leaveVoluntarily(); state.p2p = null; }
+      state.mode = 'solo'; state.roomCode = ''; state.isSpectator = false;
+      updateP2PInfo();
+      startNewRound();
+    };
+    $('disconnectBtn').onclick = () => {
+      if (state.p2p) { state.p2p.close(); state.p2p = null; }
+      state.mode = 'solo'; state.roomCode = ''; state.isSpectator = false;
+      updateP2PInfo();
+      renderAll();
+    };
+
+    // Appearance controls synced between Mode dialog & Help dialog
+    const setFelt = v => { state.felt = v; persist(); applyAppearance(); };
+    const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); };
+    $('feltSelect').onchange = e => setFelt(e.target.value);
+    $('helpFeltSelect').onchange = e => setFelt(e.target.value);
+    $('fourColorToggle').onchange = e => setFour(e.target.checked);
+    $('helpFourColor').onchange = e => setFour(e.target.checked);
+
+    // Record IO dialog
+    $('ioCopyBtn').onclick = () => copyText($('ioTextarea').value);
+    $('ioDownloadBtn').onclick = () => {
+      const blob = new Blob([$('ioTextarea').value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.setAttribute('href', url);
+      a.download = 'chinese-poker-record.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    $('ioImportBtn').onclick = () => {
+      try {
+        const rec = C.importRecord($('ioTextarea').value);
+        state.rules = rec.rules;
+        state.roundId = rec.roundId;
+        state.puzzleId = rec.puzzleId;
+        state.cryptoVerified = rec.cryptoVerified;
+        state.initialHands = rec.initialHands;
+        state.drafts = [0, 1, 2, 3].map(() => ({ front: [], middle: [], back: [], special: null }));
+        if (rec.committedSettings.every(Boolean)) {
+          state.committedSettings = rec.committedSettings;
+          state.settlement = C.settleRound(rec.committedSettings, rec.rules);
+          state.phase = 'ended';
+        } else {
+          state.committedSettings = [null, null, null, null];
+          state.settlement = null;
+          state.phase = 'arranging';
+        }
+        renderRuleTag();
+        renderAll();
+        $('ioStatus').textContent = tr('loadedToast');
+        showToast(tr('loadedToast'));
+      } catch (err) {
+        $('ioStatus').textContent = tr('loadFailToast') + ': ' + err.message;
+      }
+    };
+
+    // Share dialog actions
+    $('shareCopyLinkBtn').onclick = () => copyText($('shareUrlInput').value);
+    $('shareCopyRecordBtn').onclick = () => copyText(C.exportRecord(state));
+    $('shareNativeBtn').onclick = () => {
+      if (navigator.share) navigator.share({ title: tr('appTitle'), url: $('shareUrlInput').value }).catch(() => {});
+    };
+
+    $('curtainRevealBtn').onclick = () => {
+      hidePassCurtain();
+      renderAll();
+    };
+
+    // Escape closes dialogs; '?' opens help
+    document.addEventListener('keydown', ev => {
+      if (ev.key === '?' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        const dlg = $('helpDialog');
+        if (dlg && !dlg.open) dlg.showModal();
+      }
+    });
+
+    // Global error escape hatch
+    const showFatal = err => {
+      $('fatalMsg').textContent = String(err && err.message ? err.message : err);
+      $('fatalOverlay').hidden = false;
+    };
+    window.addEventListener('error', e => showFatal(e.error || e.message));
+    window.addEventListener('unhandledrejection', e => showFatal(e.reason));
+    $('fatalResetBtn').onclick = () => {
+      try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
+      location.replace(location.href);
+    };
+    $('fatalReloadBtn').onclick = () => location.replace(location.href);
+  }
+
+  // Expose update guard for site.js & test handle for Gate 6 E2E
+  window.chinesePokerCanReload = () => state.phase === 'ended';
+  window.ChinesePokerApp = {
+    getState: () => ({
+      phase: state.phase,
+      mode: state.mode,
+      room: state.roomCode,
+      handCount: getUnplaced(currentViewSeat()).length,
+      placed: {
+        front: state.drafts[currentViewSeat()].front.slice(),
+        middle: state.drafts[currentViewSeat()].middle.slice(),
+        back: state.drafts[currentViewSeat()].back.slice(),
+        special: state.drafts[currentViewSeat()].special
+      },
+      evalOpen: state.evalOpen,
+      cryptoVerified: state.cryptoVerified,
+      scores: activeScores().slice()
+    }),
+    loadPuzzle,
+    autoArrangeNow: () => {
+      const seat = currentViewSeat();
+      const best = AI.chooseSetting(state.initialHands[seat], 5, state.rules);
+      applySettingToDraft(seat, best);
+    },
+    startLocalP2P: opts => initP2P(Object.assign({ transport: 'local' }, opts)),
+    startNewRound
+  };
+
+  function boot() {
+    initSelects();
+    applyAppearance();
+    bindEvents();
+    applyLanguage(resolveLanguage());
+    parseInitialParams();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
