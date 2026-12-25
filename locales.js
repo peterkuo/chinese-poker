@@ -260,7 +260,10 @@
     laneShortB: 'B',
     loadPuzzleBtn: 'Load',
     sharePuzzleBtn: 'QR',
-    emptyLog: 'No rounds played yet.'
+    emptyLog: 'No rounds played yet.',
+    viewShowdown: 'Show Result',
+    reviewingBar: 'Reviewing board — tap “Show Result” or “New”',
+    enterRoomCode: 'Please enter a 4-character room code first.'
   };
 
   const zhTW = Object.assign({}, en, {
@@ -494,7 +497,10 @@
     laneShortB: '尾',
     loadPuzzleBtn: '載入',
     sharePuzzleBtn: '分享',
-    emptyLog: '尚未完成任何牌局。'
+    emptyLog: '尚未完成任何牌局。',
+    viewShowdown: '查看結算',
+    reviewingBar: '復盤中 — 點擊「查看結算」或「新一局」',
+    enterRoomCode: '請先輸入 4 碼房號。'
   });
 
   const zhCN = Object.assign({}, zhTW, {
@@ -610,7 +616,10 @@
     cat5: '同花',
     cat6: '葫芦',
     cat7: '铁支',
-    cat8: '同花顺'
+    cat8: '同花顺',
+    viewShowdown: '查看结算',
+    reviewingBar: '复盘中 — 点击“查看结算”或“新一局”',
+    enterRoomCode: '请先输入 4 位房间号。'
   });
 
   // Compact complete localized overlays for the remaining 15 global languages

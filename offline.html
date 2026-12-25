@@ -213,6 +213,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
 html[data-felt="linen"] .crypto-badge { color: #1e5e38; }
 html[data-felt="linen"] .host-ai-badge { color: #7a4b00; }
 
+/* Mobile Quick Toolbar (hidden on desktop where right sidebar is always visible) */
+.mobile-quickbar { display: none; }
+
 /* Opponents strip */
 .opponents-row {
   display: grid;
@@ -831,6 +834,32 @@ html[data-felt="linen"] .slot-empty {
   .workspace[data-tab="eval"] .panel-eval { display: flex !important; }
 
   .mobile-tabs { display: grid; }
+  .mobile-quickbar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .mq-btn {
+    min-height: 30px;
+    padding: 0 3px;
+    border-radius: 7px;
+    border: 1px solid var(--felt-border);
+    background: var(--felt-chip);
+    color: var(--felt-ink);
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .mq-btn[aria-pressed="true"] {
+    background: #f4f1e8;
+    color: #213c32;
+    border-color: #fff;
+  }
+  .mq-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   .table-felt { padding: 5px 6px 6px; gap: 4px; border-radius: 10px; }
   .opponents-row { gap: 3px; }
@@ -896,6 +925,15 @@ html[data-felt="linen"] .slot-empty {
               <span id="cryptoBadge" class="crypto-badge" hidden></span>
               <span id="hostAiBadge" class="host-ai-badge" hidden></span>
             </div>
+          </div>
+
+          <!-- Mobile Quick Toolbar (visible <= 959px on Table tab so high-freq tools are always 1 tap away) -->
+          <div class="mobile-quickbar" aria-label="Quick actions">
+            <button id="mUndoBtn" type="button" class="mq-btn" data-text="undo">↶ Undo</button>
+            <button id="mRedoBtn" type="button" class="mq-btn" data-text="forward">↷ Forward</button>
+            <button id="mEvalBtn" type="button" class="mq-btn" aria-pressed="false" data-text="evalBtn">◎ Eval</button>
+            <button id="mNewBtn" type="button" class="mq-btn" data-text="newRound">↺ New</button>
+            <button id="mModeBtn" type="button" class="mq-btn" aria-haspopup="dialog" data-text="modeMenu">☰ Mode</button>
           </div>
 
           <!-- Opponents Row (Compact top strip so 3-5-5 lanes & 13 cards have maximum breathing room) -->
@@ -1358,7 +1396,7 @@ SOFTWARE.</pre></details>
   <!-- Non-shifting Top-Layer Manual Popover Toast -->
   <div id="appToast" class="app-toast" popover="manual" role="status" aria-live="polite"></div>
 <script>
-const RELEASE = 'v001';
+const RELEASE = 'v002';
 </script>
 <script>
 /*
@@ -1623,7 +1661,10 @@ const RELEASE = 'v001';
     laneShortB: 'B',
     loadPuzzleBtn: 'Load',
     sharePuzzleBtn: 'QR',
-    emptyLog: 'No rounds played yet.'
+    emptyLog: 'No rounds played yet.',
+    viewShowdown: 'Show Result',
+    reviewingBar: 'Reviewing board — tap “Show Result” or “New”',
+    enterRoomCode: 'Please enter a 4-character room code first.'
   };
 
   const zhTW = Object.assign({}, en, {
@@ -1857,7 +1898,10 @@ const RELEASE = 'v001';
     laneShortB: '尾',
     loadPuzzleBtn: '載入',
     sharePuzzleBtn: '分享',
-    emptyLog: '尚未完成任何牌局。'
+    emptyLog: '尚未完成任何牌局。',
+    viewShowdown: '查看結算',
+    reviewingBar: '復盤中 — 點擊「查看結算」或「新一局」',
+    enterRoomCode: '請先輸入 4 碼房號。'
   });
 
   const zhCN = Object.assign({}, zhTW, {
@@ -1973,7 +2017,10 @@ const RELEASE = 'v001';
     cat5: '同花',
     cat6: '葫芦',
     cat7: '铁支',
-    cat8: '同花顺'
+    cat8: '同花顺',
+    viewShowdown: '查看结算',
+    reviewingBar: '复盘中 — 点击“查看结算”或“新一局”',
+    enterRoomCode: '请先输入 4 位房间号。'
   });
 
   // Compact complete localized overlays for the remaining 15 global languages
@@ -5005,6 +5052,7 @@ const RELEASE = 'v001';
     cryptoVerified: false,
     settlement: null,
     showdownStep: 'all',           // 'all' | 0 | 1 | 2
+    showdownHidden: false,
     puzzleId: null,
     undoStack: [],
     redoStack: [],
@@ -5246,14 +5294,15 @@ const RELEASE = 'v001';
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
-    draft.special = null;
     if (draft[lane].length >= laneCapacity(lane)) return;
-    // Remove from wherever it currently lives
+    pushUndo();
+    draft.special = null;
     for (const l of ['front', 'middle', 'back']) {
       draft[l] = draft[l].filter(c => c !== card);
     }
     draft[lane].push(card);
-    state.targetLane = pickNextTargetLane(draft);
+    // Keep staying on the user's chosen lane until it is full, then advance
+    state.targetLane = draft[lane].length < laneCapacity(lane) ? lane : pickNextTargetLane(draft);
     state.swapPick = null;
     state.lastEvalKey = '';
     renderAll();
@@ -5263,6 +5312,7 @@ const RELEASE = 'v001';
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
+    pushUndo();
     draft.special = null;
     draft[lane] = draft[lane].filter(c => c !== card);
     state.targetLane = lane;
@@ -5275,8 +5325,9 @@ const RELEASE = 'v001';
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
-    draft.special = null;
     if (a.card === b.card) { state.swapPick = null; renderAll(); return; }
+    pushUndo();
+    draft.special = null;
 
     if (a.loc !== 'tray' && b.loc !== 'tray') {
       const iA = draft[a.loc].indexOf(a.card);
@@ -5299,6 +5350,7 @@ const RELEASE = 'v001';
 
   function applySettingToDraft(seatIdx, setting) {
     const draft = state.drafts[seatIdx];
+    pushUndo();
     if (setting.special) {
       draft.front = []; draft.middle = []; draft.back = []; draft.special = setting.special;
     } else {
@@ -5318,6 +5370,7 @@ const RELEASE = 'v001';
     state.phase = 'arranging';
     state.settlement = null;
     state.showdownStep = 'all';
+    state.showdownHidden = false;
     state.commitHashes = [null, null, null, null];
     state.commitSalts = [null, null, null, null];
     state.committedSettings = [null, null, null, null];
@@ -5456,6 +5509,7 @@ const RELEASE = 'v001';
 
   function finalizeRound() {
     state.phase = 'ended';
+    state.showdownHidden = false;
     const settlement = C.settleRound(state.committedSettings, state.rules);
     state.settlement = settlement;
     state.showdownStep = 'all';
@@ -5985,7 +6039,10 @@ const RELEASE = 'v001';
     const bar = $('foulStatusBar');
     bar.className = 'foul-bar';
     const unplacedLen = getUnplaced(seat).length;
-    if (draft.special && detectedSp) {
+    if (state.phase === 'ended' && state.showdownHidden) {
+      bar.classList.add('neutral');
+      bar.textContent = tr('reviewingBar');
+    } else if (draft.special && detectedSp) {
       bar.classList.add('ok');
       bar.textContent = tr('foulSpecial', { name: specialLabel(draft.special), pts: detectedSp.points });
     } else if (!fullComplete) {
@@ -5999,12 +6056,23 @@ const RELEASE = 'v001';
       bar.textContent = tr('foulOk');
     }
 
-    // Submit button gating
+    // Action buttons gating (never leave an apparently enabled button that silently does nothing!)
     const submitBtn = $('submitBtn');
     const alreadyLocked = Boolean(state.committedSettings[seat]);
-    const foulBlocked = foulCheck && foulCheck.foul && state.rules.foulPolicy === 'block';
-    const ready = Boolean(draft.special || (fullComplete && !foulBlocked));
-    submitBtn.disabled = state.phase !== 'arranging' || state.isSpectator || alreadyLocked || !ready;
+    const arrangingActive = state.phase === 'arranging' && !state.isSpectator && !alreadyLocked;
+    if (state.phase === 'ended' && state.showdownHidden) {
+      submitBtn.textContent = tr('viewShowdown');
+      submitBtn.disabled = false;
+    } else {
+      submitBtn.textContent = tr('confirmLock');
+      const foulBlocked = foulCheck && foulCheck.foul && state.rules.foulPolicy === 'block';
+      const ready = Boolean(draft.special || (fullComplete && !foulBlocked));
+      submitBtn.disabled = !arrangingActive || !ready;
+    }
+    const hasPlaced = draft.front.length > 0 || draft.middle.length > 0 || draft.back.length > 0 || Boolean(draft.special);
+    $('suggestBtn').disabled = !arrangingActive;
+    $('clearBtn').disabled = !arrangingActive || !hasPlaced;
+    $('sortBtn').disabled = !arrangingActive;
     $('arrangeHint').textContent = tr('arrangeHintText');
   }
 
@@ -6021,7 +6089,10 @@ const RELEASE = 'v001';
           return;
         }
         const draft = state.drafts[currentViewSeat()];
-        const lane = pickNextTargetLane(draft);
+        // Respect user's selected targetLane first; only auto-advance if full
+        const lane = draft[state.targetLane].length < laneCapacity(state.targetLane)
+          ? state.targetLane
+          : pickNextTargetLane(draft);
         if (draft[lane].length < laneCapacity(lane)) {
           placeCardIntoLane(cid, lane);
         } else {
@@ -6084,7 +6155,7 @@ const RELEASE = 'v001';
 
   function renderShowdown() {
     const overlay = $('roundResult');
-    if (state.phase !== 'ended' || !state.settlement) {
+    if (state.phase !== 'ended' || !state.settlement || state.showdownHidden) {
       overlay.hidden = true;
       return;
     }
@@ -6308,8 +6379,30 @@ const RELEASE = 'v001';
   }
 
   function renderToolbar() {
-    $('undoBtn').disabled = state.undoStack.length === 0;
-    $('redoBtn').disabled = state.redoStack.length === 0;
+    const noUndo = state.undoStack.length === 0;
+    const noRedo = state.redoStack.length === 0;
+    $('undoBtn').disabled = noUndo;
+    $('redoBtn').disabled = noRedo;
+    const mu = $('mUndoBtn'), mr = $('mRedoBtn'), me = $('mEvalBtn');
+    if (mu) mu.disabled = noUndo;
+    if (mr) mr.disabled = noRedo;
+    if (me) me.setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
+  }
+
+  function switchSideTab(target) {
+    state.sideTab = target;
+    $('paneSide').setAttribute('data-side-tab', target);
+    document.querySelectorAll('.side-tab-btn').forEach(b => {
+      const act = b.getAttribute('data-side-target') === target;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+  }
+
+  function switchMobileTab(target) {
+    state.mobileTab = target;
+    document.querySelector('.workspace').setAttribute('data-tab', target);
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
   }
 
   function renderAll() {
@@ -6552,7 +6645,8 @@ const RELEASE = 'v001';
       };
       $('laneHead' + capId).ondblclick = () => {
         const seat = currentViewSeat();
-        if (state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat]) {
+        if (state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat] && state.drafts[seat][key].length) {
+          pushUndo();
           state.drafts[seat][key] = [];
           state.drafts[seat].special = null;
           state.targetLane = key;
@@ -6562,7 +6656,14 @@ const RELEASE = 'v001';
       };
     });
 
-    $('submitBtn').onclick = submitCurrentDraft;
+    $('submitBtn').onclick = () => {
+      if (state.phase === 'ended' && state.showdownHidden) {
+        state.showdownHidden = false;
+        renderAll();
+        return;
+      }
+      submitCurrentDraft();
+    };
     $('suggestBtn').onclick = () => {
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
@@ -6571,13 +6672,24 @@ const RELEASE = 'v001';
       applySettingToDraft(seat, best);
     };
     $('sortBtn').onclick = () => {
+      const seat = currentViewSeat();
+      if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
       state.sortMode = state.sortMode === 'rank' ? 'suit' : 'rank';
       $('sortBtn').textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
+      const sorter = state.sortMode === 'suit' ? C.sortBySuit : C.sortByRank;
+      const draft = state.drafts[seat];
+      draft.front = sorter(draft.front);
+      draft.middle = sorter(draft.middle);
+      draft.back = sorter(draft.back);
+      renderBoard();
       renderTray();
     };
     $('clearBtn').onclick = () => {
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+      const d = state.drafts[seat];
+      if (!d.front.length && !d.middle.length && !d.back.length && !d.special) return;
+      pushUndo();
       state.drafts[seat] = { front: [], middle: [], back: [], special: null };
       state.targetLane = 'front';
       state.swapPick = null;
@@ -6608,20 +6720,34 @@ const RELEASE = 'v001';
       showToast(tr('undoDenied'));
     };
 
-    $('evalToggleBtn').onclick = () => {
+    const toggleEval = fromMobileQuickbar => {
       state.evalOpen = !state.evalOpen;
-      if (state.evalOpen) refreshEval();
-      else renderEvalBody();
+      if (state.evalOpen) {
+        switchSideTab('eval');
+        if (fromMobileQuickbar) switchMobileTab('eval');
+        refreshEval();
+      } else {
+        renderEvalBody();
+      }
+      renderToolbar();
     };
+    $('evalToggleBtn').onclick = () => toggleEval(false);
     $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
-    $('resultReplayBtn').onclick = () => { $('roundResult').hidden = true; };
+    $('resultReplayBtn').onclick = () => { state.showdownHidden = true; renderAll(); };
     $('resultShareBtn').onclick = () => openShareDialog(state.puzzleId);
     $('modeBtn').onclick = openModeDialog;
     $('shareBtn').onclick = () => openShareDialog(state.puzzleId);
     $('help').onclick = () => $('helpDialog').showModal();
     $('ioBtn').onclick = openIoDialog;
     $('puzzleBtn').onclick = openPuzzleDialog;
+
+    // Mobile Quickbar bindings
+    if ($('mUndoBtn')) $('mUndoBtn').onclick = handleUndo;
+    if ($('mRedoBtn')) $('mRedoBtn').onclick = handleRedo;
+    if ($('mEvalBtn')) $('mEvalBtn').onclick = () => toggleEval(true);
+    if ($('mNewBtn')) $('mNewBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
+    if ($('mModeBtn')) $('mModeBtn').onclick = openModeDialog;
 
     document.querySelectorAll('.step-btn').forEach(btn => {
       btn.onclick = () => {
@@ -6641,24 +6767,10 @@ const RELEASE = 'v001';
 
     // Side Tabs (Desktop) & Mobile 3 Tabs (preserves all 3-5-5 drafts & selection!)
     document.querySelectorAll('.side-tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        const target = btn.getAttribute('data-side-target');
-        state.sideTab = target;
-        $('paneSide').setAttribute('data-side-tab', target);
-        document.querySelectorAll('.side-tab-btn').forEach(b => {
-          const act = b.getAttribute('data-side-target') === target;
-          b.classList.toggle('active', act);
-          b.setAttribute('aria-selected', act ? 'true' : 'false');
-        });
-      };
+      btn.onclick = () => switchSideTab(btn.getAttribute('data-side-target'));
     });
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        const target = btn.getAttribute('data-tab-target');
-        state.mobileTab = target;
-        document.querySelector('.workspace').setAttribute('data-tab', target);
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
-      };
+      btn.onclick = () => switchMobileTab(btn.getAttribute('data-tab-target'));
     });
 
     // Mode dialog switches
@@ -6688,6 +6800,14 @@ const RELEASE = 'v001';
         state.mode = nextMode;
         state.isSpectator = false;
         startNewRound();
+      } else if (!state.p2p) {
+        const code = ($('joinRoomInput').value || '').trim();
+        initP2P({
+          isHost: !code,
+          roomCode: code || undefined,
+          role: 'player',
+          transport: $('p2pTransportSelect').value
+        });
       }
     };
 
@@ -6697,13 +6817,13 @@ const RELEASE = 'v001';
       initP2P({ isHost: true, role: 'player', transport: $('p2pTransportSelect').value });
     };
     $('joinRoomBtn').onclick = () => {
-      const code = $('joinRoomInput').value;
-      if (!code.trim()) return;
+      const code = ($('joinRoomInput').value || '').trim();
+      if (!code) { showToast(tr('enterRoomCode')); $('joinRoomInput').focus(); return; }
       initP2P({ isHost: false, roomCode: code, role: 'player', transport: $('p2pTransportSelect').value });
     };
     $('spectateBtn').onclick = () => {
-      const code = $('joinRoomInput').value;
-      if (!code.trim()) return;
+      const code = ($('joinRoomInput').value || '').trim();
+      if (!code) { showToast(tr('enterRoomCode')); $('joinRoomInput').focus(); return; }
       initP2P({ isHost: false, roomCode: code, role: 'spectator', transport: $('p2pTransportSelect').value });
     };
     $('leaveToAiBtn').onclick = () => {

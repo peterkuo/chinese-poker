@@ -81,6 +81,7 @@
     cryptoVerified: false,
     settlement: null,
     showdownStep: 'all',           // 'all' | 0 | 1 | 2
+    showdownHidden: false,
     puzzleId: null,
     undoStack: [],
     redoStack: [],
@@ -322,14 +323,15 @@
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
-    draft.special = null;
     if (draft[lane].length >= laneCapacity(lane)) return;
-    // Remove from wherever it currently lives
+    pushUndo();
+    draft.special = null;
     for (const l of ['front', 'middle', 'back']) {
       draft[l] = draft[l].filter(c => c !== card);
     }
     draft[lane].push(card);
-    state.targetLane = pickNextTargetLane(draft);
+    // Keep staying on the user's chosen lane until it is full, then advance
+    state.targetLane = draft[lane].length < laneCapacity(lane) ? lane : pickNextTargetLane(draft);
     state.swapPick = null;
     state.lastEvalKey = '';
     renderAll();
@@ -339,6 +341,7 @@
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
+    pushUndo();
     draft.special = null;
     draft[lane] = draft[lane].filter(c => c !== card);
     state.targetLane = lane;
@@ -351,8 +354,9 @@
     const seat = currentViewSeat();
     if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
     const draft = state.drafts[seat];
-    draft.special = null;
     if (a.card === b.card) { state.swapPick = null; renderAll(); return; }
+    pushUndo();
+    draft.special = null;
 
     if (a.loc !== 'tray' && b.loc !== 'tray') {
       const iA = draft[a.loc].indexOf(a.card);
@@ -375,6 +379,7 @@
 
   function applySettingToDraft(seatIdx, setting) {
     const draft = state.drafts[seatIdx];
+    pushUndo();
     if (setting.special) {
       draft.front = []; draft.middle = []; draft.back = []; draft.special = setting.special;
     } else {
@@ -394,6 +399,7 @@
     state.phase = 'arranging';
     state.settlement = null;
     state.showdownStep = 'all';
+    state.showdownHidden = false;
     state.commitHashes = [null, null, null, null];
     state.commitSalts = [null, null, null, null];
     state.committedSettings = [null, null, null, null];
@@ -532,6 +538,7 @@
 
   function finalizeRound() {
     state.phase = 'ended';
+    state.showdownHidden = false;
     const settlement = C.settleRound(state.committedSettings, state.rules);
     state.settlement = settlement;
     state.showdownStep = 'all';
@@ -1061,7 +1068,10 @@
     const bar = $('foulStatusBar');
     bar.className = 'foul-bar';
     const unplacedLen = getUnplaced(seat).length;
-    if (draft.special && detectedSp) {
+    if (state.phase === 'ended' && state.showdownHidden) {
+      bar.classList.add('neutral');
+      bar.textContent = tr('reviewingBar');
+    } else if (draft.special && detectedSp) {
       bar.classList.add('ok');
       bar.textContent = tr('foulSpecial', { name: specialLabel(draft.special), pts: detectedSp.points });
     } else if (!fullComplete) {
@@ -1075,12 +1085,23 @@
       bar.textContent = tr('foulOk');
     }
 
-    // Submit button gating
+    // Action buttons gating (never leave an apparently enabled button that silently does nothing!)
     const submitBtn = $('submitBtn');
     const alreadyLocked = Boolean(state.committedSettings[seat]);
-    const foulBlocked = foulCheck && foulCheck.foul && state.rules.foulPolicy === 'block';
-    const ready = Boolean(draft.special || (fullComplete && !foulBlocked));
-    submitBtn.disabled = state.phase !== 'arranging' || state.isSpectator || alreadyLocked || !ready;
+    const arrangingActive = state.phase === 'arranging' && !state.isSpectator && !alreadyLocked;
+    if (state.phase === 'ended' && state.showdownHidden) {
+      submitBtn.textContent = tr('viewShowdown');
+      submitBtn.disabled = false;
+    } else {
+      submitBtn.textContent = tr('confirmLock');
+      const foulBlocked = foulCheck && foulCheck.foul && state.rules.foulPolicy === 'block';
+      const ready = Boolean(draft.special || (fullComplete && !foulBlocked));
+      submitBtn.disabled = !arrangingActive || !ready;
+    }
+    const hasPlaced = draft.front.length > 0 || draft.middle.length > 0 || draft.back.length > 0 || Boolean(draft.special);
+    $('suggestBtn').disabled = !arrangingActive;
+    $('clearBtn').disabled = !arrangingActive || !hasPlaced;
+    $('sortBtn').disabled = !arrangingActive;
     $('arrangeHint').textContent = tr('arrangeHintText');
   }
 
@@ -1097,7 +1118,10 @@
           return;
         }
         const draft = state.drafts[currentViewSeat()];
-        const lane = pickNextTargetLane(draft);
+        // Respect user's selected targetLane first; only auto-advance if full
+        const lane = draft[state.targetLane].length < laneCapacity(state.targetLane)
+          ? state.targetLane
+          : pickNextTargetLane(draft);
         if (draft[lane].length < laneCapacity(lane)) {
           placeCardIntoLane(cid, lane);
         } else {
@@ -1160,7 +1184,7 @@
 
   function renderShowdown() {
     const overlay = $('roundResult');
-    if (state.phase !== 'ended' || !state.settlement) {
+    if (state.phase !== 'ended' || !state.settlement || state.showdownHidden) {
       overlay.hidden = true;
       return;
     }
@@ -1384,8 +1408,30 @@
   }
 
   function renderToolbar() {
-    $('undoBtn').disabled = state.undoStack.length === 0;
-    $('redoBtn').disabled = state.redoStack.length === 0;
+    const noUndo = state.undoStack.length === 0;
+    const noRedo = state.redoStack.length === 0;
+    $('undoBtn').disabled = noUndo;
+    $('redoBtn').disabled = noRedo;
+    const mu = $('mUndoBtn'), mr = $('mRedoBtn'), me = $('mEvalBtn');
+    if (mu) mu.disabled = noUndo;
+    if (mr) mr.disabled = noRedo;
+    if (me) me.setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
+  }
+
+  function switchSideTab(target) {
+    state.sideTab = target;
+    $('paneSide').setAttribute('data-side-tab', target);
+    document.querySelectorAll('.side-tab-btn').forEach(b => {
+      const act = b.getAttribute('data-side-target') === target;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', act ? 'true' : 'false');
+    });
+  }
+
+  function switchMobileTab(target) {
+    state.mobileTab = target;
+    document.querySelector('.workspace').setAttribute('data-tab', target);
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
   }
 
   function renderAll() {
@@ -1628,7 +1674,8 @@
       };
       $('laneHead' + capId).ondblclick = () => {
         const seat = currentViewSeat();
-        if (state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat]) {
+        if (state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat] && state.drafts[seat][key].length) {
+          pushUndo();
           state.drafts[seat][key] = [];
           state.drafts[seat].special = null;
           state.targetLane = key;
@@ -1638,7 +1685,14 @@
       };
     });
 
-    $('submitBtn').onclick = submitCurrentDraft;
+    $('submitBtn').onclick = () => {
+      if (state.phase === 'ended' && state.showdownHidden) {
+        state.showdownHidden = false;
+        renderAll();
+        return;
+      }
+      submitCurrentDraft();
+    };
     $('suggestBtn').onclick = () => {
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
@@ -1647,13 +1701,24 @@
       applySettingToDraft(seat, best);
     };
     $('sortBtn').onclick = () => {
+      const seat = currentViewSeat();
+      if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
       state.sortMode = state.sortMode === 'rank' ? 'suit' : 'rank';
       $('sortBtn').textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
+      const sorter = state.sortMode === 'suit' ? C.sortBySuit : C.sortByRank;
+      const draft = state.drafts[seat];
+      draft.front = sorter(draft.front);
+      draft.middle = sorter(draft.middle);
+      draft.back = sorter(draft.back);
+      renderBoard();
       renderTray();
     };
     $('clearBtn').onclick = () => {
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
+      const d = state.drafts[seat];
+      if (!d.front.length && !d.middle.length && !d.back.length && !d.special) return;
+      pushUndo();
       state.drafts[seat] = { front: [], middle: [], back: [], special: null };
       state.targetLane = 'front';
       state.swapPick = null;
@@ -1684,20 +1749,34 @@
       showToast(tr('undoDenied'));
     };
 
-    $('evalToggleBtn').onclick = () => {
+    const toggleEval = fromMobileQuickbar => {
       state.evalOpen = !state.evalOpen;
-      if (state.evalOpen) refreshEval();
-      else renderEvalBody();
+      if (state.evalOpen) {
+        switchSideTab('eval');
+        if (fromMobileQuickbar) switchMobileTab('eval');
+        refreshEval();
+      } else {
+        renderEvalBody();
+      }
+      renderToolbar();
     };
+    $('evalToggleBtn').onclick = () => toggleEval(false);
     $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
-    $('resultReplayBtn').onclick = () => { $('roundResult').hidden = true; };
+    $('resultReplayBtn').onclick = () => { state.showdownHidden = true; renderAll(); };
     $('resultShareBtn').onclick = () => openShareDialog(state.puzzleId);
     $('modeBtn').onclick = openModeDialog;
     $('shareBtn').onclick = () => openShareDialog(state.puzzleId);
     $('help').onclick = () => $('helpDialog').showModal();
     $('ioBtn').onclick = openIoDialog;
     $('puzzleBtn').onclick = openPuzzleDialog;
+
+    // Mobile Quickbar bindings
+    if ($('mUndoBtn')) $('mUndoBtn').onclick = handleUndo;
+    if ($('mRedoBtn')) $('mRedoBtn').onclick = handleRedo;
+    if ($('mEvalBtn')) $('mEvalBtn').onclick = () => toggleEval(true);
+    if ($('mNewBtn')) $('mNewBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
+    if ($('mModeBtn')) $('mModeBtn').onclick = openModeDialog;
 
     document.querySelectorAll('.step-btn').forEach(btn => {
       btn.onclick = () => {
@@ -1717,24 +1796,10 @@
 
     // Side Tabs (Desktop) & Mobile 3 Tabs (preserves all 3-5-5 drafts & selection!)
     document.querySelectorAll('.side-tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        const target = btn.getAttribute('data-side-target');
-        state.sideTab = target;
-        $('paneSide').setAttribute('data-side-tab', target);
-        document.querySelectorAll('.side-tab-btn').forEach(b => {
-          const act = b.getAttribute('data-side-target') === target;
-          b.classList.toggle('active', act);
-          b.setAttribute('aria-selected', act ? 'true' : 'false');
-        });
-      };
+      btn.onclick = () => switchSideTab(btn.getAttribute('data-side-target'));
     });
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        const target = btn.getAttribute('data-tab-target');
-        state.mobileTab = target;
-        document.querySelector('.workspace').setAttribute('data-tab', target);
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab-target') === target));
-      };
+      btn.onclick = () => switchMobileTab(btn.getAttribute('data-tab-target'));
     });
 
     // Mode dialog switches
@@ -1764,6 +1829,14 @@
         state.mode = nextMode;
         state.isSpectator = false;
         startNewRound();
+      } else if (!state.p2p) {
+        const code = ($('joinRoomInput').value || '').trim();
+        initP2P({
+          isHost: !code,
+          roomCode: code || undefined,
+          role: 'player',
+          transport: $('p2pTransportSelect').value
+        });
       }
     };
 
@@ -1773,13 +1846,13 @@
       initP2P({ isHost: true, role: 'player', transport: $('p2pTransportSelect').value });
     };
     $('joinRoomBtn').onclick = () => {
-      const code = $('joinRoomInput').value;
-      if (!code.trim()) return;
+      const code = ($('joinRoomInput').value || '').trim();
+      if (!code) { showToast(tr('enterRoomCode')); $('joinRoomInput').focus(); return; }
       initP2P({ isHost: false, roomCode: code, role: 'player', transport: $('p2pTransportSelect').value });
     };
     $('spectateBtn').onclick = () => {
-      const code = $('joinRoomInput').value;
-      if (!code.trim()) return;
+      const code = ($('joinRoomInput').value || '').trim();
+      if (!code) { showToast(tr('enterRoomCode')); $('joinRoomInput').focus(); return; }
       initP2P({ isHost: false, roomCode: code, role: 'spectator', transport: $('p2pTransportSelect').value });
     };
     $('leaveToAiBtn').onclick = () => {

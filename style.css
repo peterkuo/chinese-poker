@@ -199,6 +199,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
 html[data-felt="linen"] .crypto-badge { color: #1e5e38; }
 html[data-felt="linen"] .host-ai-badge { color: #7a4b00; }
 
+/* Mobile Quick Toolbar (hidden on desktop where right sidebar is always visible) */
+.mobile-quickbar { display: none; }
+
 /* Opponents strip */
 .opponents-row {
   display: grid;
@@ -817,6 +820,32 @@ html[data-felt="linen"] .slot-empty {
   .workspace[data-tab="eval"] .panel-eval { display: flex !important; }
 
   .mobile-tabs { display: grid; }
+  .mobile-quickbar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .mq-btn {
+    min-height: 30px;
+    padding: 0 3px;
+    border-radius: 7px;
+    border: 1px solid var(--felt-border);
+    background: var(--felt-chip);
+    color: var(--felt-ink);
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .mq-btn[aria-pressed="true"] {
+    background: #f4f1e8;
+    color: #213c32;
+    border-color: #fff;
+  }
+  .mq-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   .table-felt { padding: 5px 6px 6px; gap: 4px; border-radius: 10px; }
   .opponents-row { gap: 3px; }

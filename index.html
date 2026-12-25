@@ -65,6 +65,15 @@
             </div>
           </div>
 
+          <!-- Mobile Quick Toolbar (visible <= 959px on Table tab so high-freq tools are always 1 tap away) -->
+          <div class="mobile-quickbar" aria-label="Quick actions">
+            <button id="mUndoBtn" type="button" class="mq-btn" data-text="undo">↶ Undo</button>
+            <button id="mRedoBtn" type="button" class="mq-btn" data-text="forward">↷ Forward</button>
+            <button id="mEvalBtn" type="button" class="mq-btn" aria-pressed="false" data-text="evalBtn">◎ Eval</button>
+            <button id="mNewBtn" type="button" class="mq-btn" data-text="newRound">↺ New</button>
+            <button id="mModeBtn" type="button" class="mq-btn" aria-haspopup="dialog" data-text="modeMenu">☰ Mode</button>
+          </div>
+
           <!-- Opponents Row (Compact top strip so 3-5-5 lanes & 13 cards have maximum breathing room) -->
           <div class="opponents-row">
             <div id="seat1" class="opp-chip" data-seat="1">

@@ -143,11 +143,36 @@ try {
   assert.doesNotMatch(dInfo.fwdText, /重做/);
   assert.equal(dInfo.moreAppsHref, 'https://peterkuo.github.io/webApps/');
 
-  // Toggle Evaluation panel
-  await desk.client.eval(`document.getElementById('sideTabEval').click(); document.getElementById('evalToggleBtn').click();`);
+  // Button Liveness Audit (POKER-GAME-SPEC Gate 6):
+  // (a) Clicking Back lane header then tapping tray card must fill BACK (not Front!)
+  await desk.client.eval(`document.getElementById('laneHeadBack').click(); document.querySelector('#trayHand .tray-card-btn').click();`);
+  await wait(120);
+  const afterBackPick = await desk.client.eval(`({ placed: window.ChinesePokerApp.getState().placed, undoDisabled: document.getElementById('undoBtn').disabled })`);
+  assert.equal(afterBackPick.placed.back.length, 1, 'Clicking Back lane header must direct tapped cards to Back lane');
+  assert.equal(afterBackPick.placed.front.length, 0);
+  assert.equal(afterBackPick.undoDisabled, false, 'Undo button must be enabled during arrangement');
+  // (b) Undo during arrangement removes that card, Forward restores it
+  await desk.client.eval(`document.getElementById('undoBtn').click()`);
+  await wait(80);
+  assert.equal(await desk.client.eval(`window.ChinesePokerApp.getState().placed.back.length`), 0);
+  await desk.client.eval(`document.getElementById('redoBtn').click()`);
+  await wait(80);
+  assert.equal(await desk.client.eval(`window.ChinesePokerApp.getState().placed.back.length`), 1);
+
+  // (c) Clicking Eval button while desktop right pane is on Record must AUTO-SWITCH to Eval tab!
+  assert.equal(await desk.client.eval(`document.getElementById('paneSide').getAttribute('data-side-tab')`), 'record');
+  await desk.client.eval(`document.getElementById('evalToggleBtn').click();`);
   await wait(450);
+  assert.equal(await desk.client.eval(`document.getElementById('paneSide').getAttribute('data-side-tab')`), 'eval', 'Eval button must auto-switch right pane to Eval tab');
   const evalTxt = await desk.client.eval(`document.getElementById('evalBody').textContent`);
   assert.ok(evalTxt.includes('EV'), 'Eval panel should display EV analysis');
+
+  // (d) Mode dialog empty room code Join button must show toast (never silent)
+  await desk.client.eval(`document.getElementById('modeBtn').click(); document.querySelector('#modeSegRow [data-mode="p2p"]').click(); document.getElementById('joinRoomBtn').click();`);
+  await wait(120);
+  const toastAfterEmptyJoin = await desk.client.eval(`document.getElementById('appToast').textContent`);
+  assert.ok(toastAfterEmptyJoin.length > 0, 'Empty room Join must show toast feedback');
+  await desk.client.eval(`document.getElementById('modeDialog').close()`);
 
   // Share Dialog QR <svg> check
   await desk.client.eval(`document.getElementById('shareBtn').click()`);
@@ -170,6 +195,23 @@ try {
   await desk.client.eval(`document.getElementById('submitBtn').click();`);
   await wait(250);
   assert.equal(await desk.client.eval(`window.ChinesePokerApp.getState().phase`), 'ended');
+
+  // (e) Showdown Review button hides overlay, disables invalid actions, and turns submitBtn into "Show Result" to reopen!
+  await desk.client.eval(`document.getElementById('resultReplayBtn').click()`);
+  await wait(120);
+  const reviewCheck = await desk.client.eval(`({
+    overlayHidden: document.getElementById('roundResult').hidden,
+    submitDisabled: document.getElementById('submitBtn').disabled,
+    suggestDisabled: document.getElementById('suggestBtn').disabled,
+    clearDisabled: document.getElementById('clearBtn').disabled
+  })`);
+  assert.equal(reviewCheck.overlayHidden, true);
+  assert.equal(reviewCheck.submitDisabled, false, 'Submit button must become enabled "Show Result" during review');
+  assert.equal(reviewCheck.suggestDisabled, true, 'Suggest button must be disabled in ended phase');
+  assert.equal(reviewCheck.clearDisabled, true, 'Clear button must be disabled in ended phase');
+  await desk.client.eval(`document.getElementById('submitBtn').click()`);
+  await wait(100);
+  assert.equal(await desk.client.eval(`document.getElementById('roundResult').hidden`), false, 'Clicking "Show Result" must reopen showdown overlay');
 
   // Undo -> Forward symmetry
   await desk.client.eval(`document.getElementById('undoBtn').click()`);

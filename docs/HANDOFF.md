@@ -31,6 +31,10 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
+## 狀態（v002 預覽待確認發布）
+- `v002`：修復 6 類按鈕無作用／靜默問題（◎ 評估自動切頁、點頭／中／尾墩選目標墩實際生效、結算復盤可叫回結算並停用無效鈕、擺牌全程支援悔棋／前進、模式 P2P 套用與空房號防呆、排序涵蓋三墩、手機牌桌新增快捷工具列），並補上 Gate 6 Button Liveness Audit 與跨撲克家族自檢提案 `R093`（`#2765`）。
+- `v001`（`f4510b8`）：已發布至 `peterkuo/chinese-poker` 與 `webApps v133`。
+
 ## 待實機人工驗證項目
 - iPhone Safari / 主畫面安裝實機頂部模糊與安全區確認
 - 跨裝置公網 WebRTC（PeerJS Cloud）實機 NAT 穿透連線測試（已完成本機 `BroadcastChannel` 雙分頁 P2P E2E）
