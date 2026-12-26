@@ -263,7 +263,12 @@
     emptyLog: 'No rounds played yet.',
     viewShowdown: 'Show Result',
     reviewingBar: 'Reviewing board — tap “Show Result” or “New”',
-    enterRoomCode: 'Please enter a 4-character room code first.'
+    enterRoomCode: 'Please enter a 4-character room code first.',
+    advancedRules: 'Advanced rule customization',
+    shareHandDesc: 'Share this exact 13-card hand — scan the QR or send the link to challenge a friend!',
+    challengeLoadedToast: 'Challenge hand loaded!',
+    clearedUndoHint: 'Cleared — tap Undo to restore',
+    suggesting: 'Thinking…'
   };
 
   const zhTW = Object.assign({}, en, {
@@ -500,7 +505,12 @@
     emptyLog: '尚未完成任何牌局。',
     viewShowdown: '查看結算',
     reviewingBar: '復盤中 — 點擊「查看結算」或「新一局」',
-    enterRoomCode: '請先輸入 4 碼房號。'
+    enterRoomCode: '請先輸入 4 碼房號。',
+    advancedRules: '細項規則自訂（進階）',
+    shareHandDesc: '分享這手 13 張牌給朋友挑戰，掃描 QR 或傳送連結，看看誰擺得更高分！',
+    challengeLoadedToast: '已載入好友分享的挑戰手牌！',
+    clearedUndoHint: '已清空擺牌，可按「悔棋」復原',
+    suggesting: '計算中…'
   });
 
   const zhCN = Object.assign({}, zhTW, {
@@ -558,6 +568,11 @@
     ruleFoul: '倒水处理',
     foulBlock: '防呆阻挡（不可提交）',
     foulAllow: '允许倒水（包赔三墩＋打枪）',
+    advancedRules: '细项规则自定义（进阶）',
+    shareHandDesc: '分享这手 13 张牌给朋友挑战，扫描 QR 或发送链接，看看谁摆得更高分！',
+    challengeLoadedToast: '已载入好友分享的挑战手牌！',
+    clearedUndoHint: '已清空摆牌，可按「悔棋」复原',
+    suggesting: '计算中…',
     ruleFrontTrips: '头墩冲三',
     ruleMidFH: '中墩葫芦',
     ruleMidQuads: '中墩铁支',

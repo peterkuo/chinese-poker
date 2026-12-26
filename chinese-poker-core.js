@@ -1043,23 +1043,50 @@
     return Object.assign({}, pz, { handCards: hand });
   }
 
-  function dealPuzzleHands(puzzleId, rng) {
-    const pz = resolvePuzzle(puzzleId);
-    if (!pz) return null;
-    const used = new Set(pz.handCards);
+  function dealChallengeHands(hand0, rng) {
+    if (!Array.isArray(hand0) || hand0.length !== 13) return null;
+    const used = new Set(hand0);
+    if (used.size !== 13 || hand0.some(c => !Number.isInteger(c) || c < 0 || c > 51)) return null;
     const rem = [];
     for (let c = 0; c < 52; c++) if (!used.has(c)) rem.push(c);
     for (let i = rem.length - 1; i > 0; i--) {
-      const r = rng ? rng() : Math.random();
+      const r = rng ? rng() : (typeof crypto !== 'undefined' && crypto.getRandomValues
+        ? (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296)
+        : Math.random());
       const j = Math.floor(r * (i + 1));
       const t = rem[i]; rem[i] = rem[j]; rem[j] = t;
     }
     return [
-      sortByRank(pz.handCards),
+      sortByRank(hand0),
       sortByRank(rem.slice(0, 13)),
       sortByRank(rem.slice(13, 26)),
       sortByRank(rem.slice(26, 39))
     ];
+  }
+
+  function encodeHand(cards) {
+    if (!Array.isArray(cards) || cards.length !== 13) return '';
+    return cards.slice().sort((a, b) => a - b).map(c => c.toString(16).padStart(2, '0')).join('');
+  }
+
+  function decodeHand(code) {
+    if (typeof code !== 'string' || !/^[0-9a-f]{26}$/i.test(code.trim())) return null;
+    const hex = code.trim().toLowerCase();
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < 26; i += 2) {
+      const id = parseInt(hex.slice(i, i + 2), 16);
+      if (id < 0 || id > 51 || seen.has(id)) return null;
+      seen.add(id);
+      out.push(id);
+    }
+    return sortByRank(out);
+  }
+
+  function dealPuzzleHands(puzzleId, rng) {
+    const pz = resolvePuzzle(puzzleId);
+    if (!pz) return null;
+    return dealChallengeHands(pz.handCards, rng);
   }
 
   const api = {
@@ -1103,7 +1130,10 @@
     exportRecord,
     importRecord,
     resolvePuzzle,
-    dealPuzzleHands
+    dealPuzzleHands,
+    dealChallengeHands,
+    encodeHand,
+    decodeHand
   };
 
   root.ChinesePokerCore = api;

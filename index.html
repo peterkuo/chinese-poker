@@ -36,7 +36,7 @@
       <div class="brand-row">
         <h1 id="appTitle" class="app-title" data-text="appTitle">Chinese Poker</h1>
         <span id="modeBadge" class="mode-badge" data-text="modeSolo">Solo vs AI</span>
-        <span id="version" class="version-tag" dir="ltr">v001 by TaiOne</span>
+        <span id="version" class="version-tag" dir="ltr">v003 by TaiOne</span>
       </div>
       <div class="top-controls">
         <select id="levelSelect" class="ctrl-select level-select" aria-label="AI Difficulty"></select>
@@ -327,82 +327,70 @@
           <button type="button" class="seg-btn" data-preset="hk" data-text="presetHK">HK / SEA</button>
           <button type="button" class="seg-btn" data-preset="casual" data-text="presetCasual">Casual</button>
         </div>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="ruleWheel">A-2-3-4-5 Straight</span>
-            <select id="rWheelRule" class="ctrl-select">
-              <option value="min" data-text="wheelMin">Smallest (5-high)</option>
-              <option value="secondMax" data-text="wheelSecond">2nd largest (&lt; TJQKA)</option>
-              <option value="max" data-text="wheelMax">Largest (&gt; TJQKA)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleTieBreak">Equal hands</span>
-            <select id="rTieBreak" class="ctrl-select">
-              <option value="push" data-text="tiePush">Push (draw 0)</option>
-              <option value="suit" data-text="tieSuit">Suit order (♣&lt;♦&lt;♥&lt;♠)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleShoot">Shoot (3-0 sweep)</span>
-            <select id="rShootRule" class="ctrl-select">
-              <option value="double" data-text="shootDouble">×2 lane total</option>
-              <option value="bonus3" data-text="shootB3">+3 pts</option>
-              <option value="bonus1" data-text="shootB1">+1 pt</option>
-              <option value="none" data-text="shootNone">Off</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleHomerun">Homerun (all 3)</span>
-            <select id="rHomerunRule" class="ctrl-select">
-              <option value="doubleAll" data-text="hrDouble">×2 all (total ×4)</option>
-              <option value="bonus12" data-text="hrB12">+12 (+4 each)</option>
-              <option value="bonus6" data-text="hrB6">+6 (+2 each)</option>
-              <option value="none" data-text="hrNone">Off</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleFoul">Foul handling</span>
-            <select id="rFoulPolicy" class="ctrl-select">
-              <option value="block" data-text="foulBlock">Block foul (safe guard)</option>
-              <option value="allowPenalty" data-text="foulAllow">Allow (pay 3 lanes + shoot)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleFrontTrips">Front Trips</span>
-            <input id="rFrontTrips" class="text-input num-input" type="number" min="1" max="10" value="3">
-          </label>
-          <label class="field-check"><span data-text="ruleMidFH">Middle Full House</span>
-            <input id="rMidFH" class="text-input num-input" type="number" min="1" max="10" value="2">
-          </label>
-          <label class="field-check"><span data-text="ruleMidQuads">Middle Quads</span>
-            <input id="rMidQuads" class="text-input num-input" type="number" min="1" max="20" value="8">
-          </label>
-          <label class="field-check"><span data-text="ruleMidSF">Middle Straight Flush</span>
-            <input id="rMidSF" class="text-input num-input" type="number" min="1" max="25" value="10">
-          </label>
-          <label class="field-check"><span data-text="ruleBackQuads">Back Quads</span>
-            <input id="rBackQuads" class="text-input num-input" type="number" min="1" max="20" value="4">
-          </label>
-          <label class="field-check"><span data-text="ruleBackSF">Back Straight Flush</span>
-            <input id="rBackSF" class="text-input num-input" type="number" min="1" max="25" value="5">
-          </label>
-          <label class="switch-row"><input id="rSpDragon" type="checkbox" checked><span data-text="spDragon">Dragon / Royal Dragon</span></label>
-          <label class="switch-row"><input id="rSpThreeSF" type="checkbox" checked><span data-text="spThreeSF">Three Straight Flushes</span></label>
-          <label class="switch-row"><input id="rSpSixPairs" type="checkbox" checked><span data-text="spSixPairs">Six Pairs</span></label>
-          <label class="switch-row"><input id="rSpThreeStraights" type="checkbox" checked><span data-text="spThreeStraights">Three Straights</span></label>
-          <label class="switch-row"><input id="rSpThreeFlushes" type="checkbox" checked><span data-text="spThreeFlushes">Three Flushes</span></label>
-          <label class="switch-row"><input id="rSpExtra" type="checkbox"><span data-text="spExtraGroup">Extra specials (12 Royals / Big / Small)</span></label>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <h3 data-text="appearance">Appearance</h3>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="feltTheme">Table felt</span>
-            <select id="feltSelect" class="ctrl-select">
-              <option value="pine" data-text="feltPine">Pine Green</option>
-              <option value="linen" data-text="feltLinen">Warm Linen</option>
-              <option value="navy" data-text="feltNavy">Deep Navy</option>
-              <option value="dark" data-text="feltDark">Low-Glare Dark</option>
-            </select>
-          </label>
-          <label class="switch-row"><input id="fourColorToggle" type="checkbox"><span data-text="fourColor">4-Color suits (colorblind-friendly)</span></label>
-        </div>
+        <details class="adv-rules-details">
+          <summary class="adv-rules-summary" data-text="advancedRules">Advanced rule customization</summary>
+          <div class="rules-grid">
+            <label class="field-check"><span data-text="ruleWheel">A-2-3-4-5 Straight</span>
+              <select id="rWheelRule" class="ctrl-select">
+                <option value="min" data-text="wheelMin">Smallest (5-high)</option>
+                <option value="secondMax" data-text="wheelSecond">2nd largest (&lt; TJQKA)</option>
+                <option value="max" data-text="wheelMax">Largest (&gt; TJQKA)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleTieBreak">Equal hands</span>
+              <select id="rTieBreak" class="ctrl-select">
+                <option value="push" data-text="tiePush">Push (draw 0)</option>
+                <option value="suit" data-text="tieSuit">Suit order (♣&lt;♦&lt;♥&lt;♠)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleShoot">Shoot (3-0 sweep)</span>
+              <select id="rShootRule" class="ctrl-select">
+                <option value="double" data-text="shootDouble">×2 lane total</option>
+                <option value="bonus3" data-text="shootB3">+3 pts</option>
+                <option value="bonus1" data-text="shootB1">+1 pt</option>
+                <option value="none" data-text="shootNone">Off</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleHomerun">Homerun (all 3)</span>
+              <select id="rHomerunRule" class="ctrl-select">
+                <option value="doubleAll" data-text="hrDouble">×2 all (total ×4)</option>
+                <option value="bonus12" data-text="hrB12">+12 (+4 each)</option>
+                <option value="bonus6" data-text="hrB6">+6 (+2 each)</option>
+                <option value="none" data-text="hrNone">Off</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleFoul">Foul handling</span>
+              <select id="rFoulPolicy" class="ctrl-select">
+                <option value="block" data-text="foulBlock">Block foul (safe guard)</option>
+                <option value="allowPenalty" data-text="foulAllow">Allow (pay 3 lanes + shoot)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleFrontTrips">Front Trips</span>
+              <input id="rFrontTrips" class="text-input num-input" type="number" min="1" max="10" value="3">
+            </label>
+            <label class="field-check"><span data-text="ruleMidFH">Middle Full House</span>
+              <input id="rMidFH" class="text-input num-input" type="number" min="1" max="10" value="2">
+            </label>
+            <label class="field-check"><span data-text="ruleMidQuads">Middle Quads</span>
+              <input id="rMidQuads" class="text-input num-input" type="number" min="1" max="20" value="8">
+            </label>
+            <label class="field-check"><span data-text="ruleMidSF">Middle Straight Flush</span>
+              <input id="rMidSF" class="text-input num-input" type="number" min="1" max="25" value="10">
+            </label>
+            <label class="field-check"><span data-text="ruleBackQuads">Back Quads</span>
+              <input id="rBackQuads" class="text-input num-input" type="number" min="1" max="20" value="4">
+            </label>
+            <label class="field-check"><span data-text="ruleBackSF">Back Straight Flush</span>
+              <input id="rBackSF" class="text-input num-input" type="number" min="1" max="25" value="5">
+            </label>
+            <label class="switch-row"><input id="rSpDragon" type="checkbox" checked><span data-text="spDragon">Dragon / Royal Dragon</span></label>
+            <label class="switch-row"><input id="rSpThreeSF" type="checkbox" checked><span data-text="spThreeSF">Three Straight Flushes</span></label>
+            <label class="switch-row"><input id="rSpSixPairs" type="checkbox" checked><span data-text="spSixPairs">Six Pairs</span></label>
+            <label class="switch-row"><input id="rSpThreeStraights" type="checkbox" checked><span data-text="spThreeStraights">Three Straights</span></label>
+            <label class="switch-row"><input id="rSpThreeFlushes" type="checkbox" checked><span data-text="spThreeFlushes">Three Flushes</span></label>
+            <label class="switch-row"><input id="rSpExtra" type="checkbox"><span data-text="spExtraGroup">Extra specials (12 Royals / Big / Small)</span></label>
+          </div>
+        </details>
       </div>
     </div>
     <div class="modal-actions">

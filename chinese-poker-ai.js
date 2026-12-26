@@ -566,8 +566,8 @@
     };
   }
 
-  // Real-time "◎ Eval" analyzer: Top-3 recommended arrangements + current setting EV gap
-  function evaluateArrangements(hand, currentSetting, rules, opts) {
+  // Phase 1 of "◎ Eval": compute and cache Top-3 + CRN worlds for a 13-card hand + rules (only once per deal/rule)
+  function evaluateHandBase(hand, rules, opts) {
     const o = opts || {};
     const r = rules || C.DEFAULT_RULES;
     const worldCount = o.worlds || 28;
@@ -587,17 +587,30 @@
       return Object.assign({}, item, sim);
     }).sort((a, b) => b.ev - a.ev);
 
-    const best = scored[0];
+    return {
+      best: scored[0],
+      top3: scored.slice(0, 3),
+      scored,
+      worlds,
+      specialDetected: sp,
+      worldsCount: worldCount
+    };
+  }
+
+  // Phase 2 of "◎ Eval": cheaply compare player's completed layout against cached base worlds (0ms when incomplete)
+  function evaluateCurrentAgainstBase(base, currentSetting, rules) {
+    const r = rules || C.DEFAULT_RULES;
+    const sp = base.specialDetected;
     let current = null;
     if (currentSetting) {
       if (currentSetting.special && sp && currentSetting.special === sp.id) {
-        const found = scored.find(x => x.special === sp.id);
+        const found = base.scored.find(x => x.special === sp.id);
         current = found ? Object.assign({ valid: true, foul: false, reason: 'special' }, found) :
-          Object.assign({ valid: true, foul: false, reason: 'special', special: sp.id }, simulateSettingEV({ special: sp.id, front: [], middle: [], back: [] }, worlds, r));
+          Object.assign({ valid: true, foul: false, reason: 'special', special: sp.id }, simulateSettingEV({ special: sp.id, front: [], middle: [], back: [] }, base.worlds, r));
       } else {
         const chk = checkFoul(currentSetting, r);
         if (!chk.foul) {
-          const sim = simulateSettingEV({ front: currentSetting.front, middle: currentSetting.middle, back: currentSetting.back, special: null }, worlds, r);
+          const sim = simulateSettingEV({ front: currentSetting.front, middle: currentSetting.middle, back: currentSetting.back, special: null }, base.worlds, r);
           current = Object.assign({ valid: true, foul: false, reason: 'ok', frontEval: chk.frontEval, middleEval: chk.middleEval, backEval: chk.backEval }, sim);
         } else {
           current = { valid: false, foul: true, reason: chk.reason, ev: null };
@@ -605,15 +618,21 @@
       }
     }
 
-    const deltaEV = current && current.valid ? current.ev - best.ev : null;
+    const deltaEV = current && current.valid ? current.ev - base.best.ev : null;
     return {
-      best,
-      top3: scored.slice(0, 3),
+      best: base.best,
+      top3: base.top3,
       current,
       deltaEV,
       specialDetected: sp,
-      worlds: worldCount
+      worlds: base.worldsCount
     };
+  }
+
+  // Real-time "◎ Eval" analyzer: Top-3 recommended arrangements + current setting EV gap
+  function evaluateArrangements(hand, currentSetting, rules, opts) {
+    const base = evaluateHandBase(hand, rules, opts);
+    return evaluateCurrentAgainstBase(base, currentSetting, rules);
   }
 
   const api = {
@@ -626,6 +645,8 @@
     buildCrnWorlds,
     simulateSettingEV,
     chooseSetting,
+    evaluateHandBase,
+    evaluateCurrentAgainstBase,
     evaluateArrangements
   };
 

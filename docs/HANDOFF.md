@@ -31,7 +31,13 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
-## 狀態（v002 ＋ 七點式穩定性 QA 審查與千局壓測已推送）
+## 狀態（v003 依 REVIEW.md 完成 Top 3 與關鍵 Bug 修繕）
+- `v003`（依 `docs/REVIEW.md` 修繕關鍵 Bug 與 Top 3）：
+  1. **擺牌期悔棋與 P2P 同步修正（`app.js`）**：`handleUndo()` 在自擺期（`arranging` 且未鎖定）改為所有模式單機即時退回，不再誤彈同意視窗；修正 `cp_undo_req` / `cp_undo_ack` 不再誤 pop 對手本機 `undoStack`。
+  2. **拆層快取 `◎ Eval` 消卡頓 ＋ 建議防連點（`chinese-poker-ai.js`、`app.js`）**：新增 `evaluateHandBase()` 與 `evaluateCurrentAgainstBase()`，依手牌＋規則快取 Top-3 與 CRN 模擬世界，未擺滿 13 張前 0ms 複用快取不再每步重算；`#suggestBtn` 計算時顯示「計算中…」防連點。
+  3. **版號同步、減法瘦身與手機熱區 44px（`index.html`、`style.css`、`app.js`、`locales.js`）**：`boot()` 動態將 `RELEASE` 寫入 `#version`；`#modeDialog` 17 項細部規則收進 `<details>` 摺疊並移除重複外觀設定；非 AI 局自動隱藏頂欄 `#levelSelect`；點墩標題在選牌時直接放入；手機 `.mq-btn` 拉高至 40px、`.act-btn` 調回 44px、`.tray-hand` 固定 `min-height: 139px` 防跳動，清空補 R099 Undo 提示。
+  4. **攤牌花色著色 ＋「這手牌換你擺」連結分享（`chinese-poker-core.js`、`app.js`、`style.css`）**：`#showdownHands` 牌面文字依紅黑／四色模式即時著色；新增 `encodeHand`/`decodeHand`/`dealChallengeHands` 支援 `#h=` 同牌挑戰分享連結與 QR Code。
+  5. **驗收**：重建 `offline.html`；`verify.mjs` 16/16、`differential`、`properties`、`crypto-p2p`、`mutation`（12/12 KILLED）、`test-e2e-edge.mjs`（0 errors）、`stability-lint`（0 error / 0 warn）、`stability-smoke`（5/5 gates）全數通過。
 - `v002`（七點式靜態審查 ＋ 千局壓測加固）：
   - 修復 9 項穩定性／資訊隔離／狀態機問題（採最小局部 Diff）：
     1. `chinese-poker-core.js`：新增單一權威 `sanitizeStateForPlayer(state, playerId)`（清空全域 `seed`/`deck`/`wall`/`stock`/`undoStack`/`redoStack`/`commitSalts` 與他家 `initialHands`/`drafts`/`committedSettings`/`players[].hand`，並保留 `handCounts`/`committedMask`）、`validateSettingForHand` 驗證 P2P 揭牌持有權與牌數；`verifyCommitment` 防護畸形 `setting` 崩潰；`settleRound` 消除 `pairResults[j][i]` 的 `-0`。

@@ -685,7 +685,8 @@ html[data-felt="linen"] .slot-empty {
 }
 .sd-lane.highlight { background: #e8f3ec; }
 .sd-lane-lbl { flex: 0 0 42px; font-weight: 700; color: var(--muted); }
-.sd-cards-txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; flex: 1; }
+.sd-cards-txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.card-tok { display: inline-block; font-weight: 800; letter-spacing: -0.02em; }
 .sd-lane-cat { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .sd-lane-pts { min-width: 34px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sd-lane-pts.pos { color: var(--ok); }
@@ -742,6 +743,10 @@ html[data-felt="linen"] .slot-empty {
 }
 .seg-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .rules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.adv-rules-details { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 10px; }
+.adv-rules-details[open] { padding-bottom: 10px; }
+.adv-rules-summary { cursor: pointer; font-size: 0.84rem; font-weight: 700; color: var(--accent); padding: 4px 0; list-style-position: inside; }
+.adv-rules-details .rules-grid { margin-top: 8px; }
 .field-check, .field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; }
 .field-check { flex-direction: column; align-items: stretch; gap: 3px; }
 .switch-row { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; cursor: pointer; }
@@ -837,16 +842,16 @@ html[data-felt="linen"] .slot-empty {
   .mobile-quickbar {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 3px;
+    gap: 4px;
   }
   .mq-btn {
-    min-height: 30px;
+    min-height: 40px;
     padding: 0 3px;
-    border-radius: 7px;
+    border-radius: 8px;
     border: 1px solid var(--felt-border);
     background: var(--felt-chip);
     color: var(--felt-ink);
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
@@ -876,11 +881,11 @@ html[data-felt="linen"] .slot-empty {
   .slot-card-btn, .slot-empty { width: 45px; height: 64px; border-radius: 5px; }
 
   .foul-bar { font-size: 0.72rem; min-height: 24px; padding: 2px 7px; }
-  .tray-hand { min-height: 122px; gap: 3px; padding: 2px 0; align-content: flex-end; }
+  .tray-hand { min-height: 139px; gap: 3px; padding: 2px 0; align-content: flex-end; }
   .tray-card-btn { width: 48px; height: 68px; border-radius: 5px; }
 
   .hand-actions { gap: 4px; }
-  .act-btn { padding: 0 7px; font-size: 0.76rem; flex: 1 1 0; min-height: 42px; }
+  .act-btn { padding: 0 7px; font-size: 0.76rem; flex: 1 1 0; min-height: var(--tap-min); }
   .rules-grid, .seat-config-box, .puzzle-list, .result-scores { grid-template-columns: minmax(0, 1fr); }
   .tool-btn { font-size: 0.72rem; padding: 0 4px; }
   .app-toast { inset: auto auto 54px 50%; }
@@ -898,7 +903,7 @@ html[data-felt="linen"] .slot-empty {
       <div class="brand-row">
         <h1 id="appTitle" class="app-title" data-text="appTitle">Chinese Poker</h1>
         <span id="modeBadge" class="mode-badge" data-text="modeSolo">Solo vs AI</span>
-        <span id="version" class="version-tag" dir="ltr">v001 by TaiOne</span>
+        <span id="version" class="version-tag" dir="ltr">v003 by TaiOne</span>
       </div>
       <div class="top-controls">
         <select id="levelSelect" class="ctrl-select level-select" aria-label="AI Difficulty"></select>
@@ -1189,82 +1194,70 @@ html[data-felt="linen"] .slot-empty {
           <button type="button" class="seg-btn" data-preset="hk" data-text="presetHK">HK / SEA</button>
           <button type="button" class="seg-btn" data-preset="casual" data-text="presetCasual">Casual</button>
         </div>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="ruleWheel">A-2-3-4-5 Straight</span>
-            <select id="rWheelRule" class="ctrl-select">
-              <option value="min" data-text="wheelMin">Smallest (5-high)</option>
-              <option value="secondMax" data-text="wheelSecond">2nd largest (&lt; TJQKA)</option>
-              <option value="max" data-text="wheelMax">Largest (&gt; TJQKA)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleTieBreak">Equal hands</span>
-            <select id="rTieBreak" class="ctrl-select">
-              <option value="push" data-text="tiePush">Push (draw 0)</option>
-              <option value="suit" data-text="tieSuit">Suit order (♣&lt;♦&lt;♥&lt;♠)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleShoot">Shoot (3-0 sweep)</span>
-            <select id="rShootRule" class="ctrl-select">
-              <option value="double" data-text="shootDouble">×2 lane total</option>
-              <option value="bonus3" data-text="shootB3">+3 pts</option>
-              <option value="bonus1" data-text="shootB1">+1 pt</option>
-              <option value="none" data-text="shootNone">Off</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleHomerun">Homerun (all 3)</span>
-            <select id="rHomerunRule" class="ctrl-select">
-              <option value="doubleAll" data-text="hrDouble">×2 all (total ×4)</option>
-              <option value="bonus12" data-text="hrB12">+12 (+4 each)</option>
-              <option value="bonus6" data-text="hrB6">+6 (+2 each)</option>
-              <option value="none" data-text="hrNone">Off</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleFoul">Foul handling</span>
-            <select id="rFoulPolicy" class="ctrl-select">
-              <option value="block" data-text="foulBlock">Block foul (safe guard)</option>
-              <option value="allowPenalty" data-text="foulAllow">Allow (pay 3 lanes + shoot)</option>
-            </select>
-          </label>
-          <label class="field-check"><span data-text="ruleFrontTrips">Front Trips</span>
-            <input id="rFrontTrips" class="text-input num-input" type="number" min="1" max="10" value="3">
-          </label>
-          <label class="field-check"><span data-text="ruleMidFH">Middle Full House</span>
-            <input id="rMidFH" class="text-input num-input" type="number" min="1" max="10" value="2">
-          </label>
-          <label class="field-check"><span data-text="ruleMidQuads">Middle Quads</span>
-            <input id="rMidQuads" class="text-input num-input" type="number" min="1" max="20" value="8">
-          </label>
-          <label class="field-check"><span data-text="ruleMidSF">Middle Straight Flush</span>
-            <input id="rMidSF" class="text-input num-input" type="number" min="1" max="25" value="10">
-          </label>
-          <label class="field-check"><span data-text="ruleBackQuads">Back Quads</span>
-            <input id="rBackQuads" class="text-input num-input" type="number" min="1" max="20" value="4">
-          </label>
-          <label class="field-check"><span data-text="ruleBackSF">Back Straight Flush</span>
-            <input id="rBackSF" class="text-input num-input" type="number" min="1" max="25" value="5">
-          </label>
-          <label class="switch-row"><input id="rSpDragon" type="checkbox" checked><span data-text="spDragon">Dragon / Royal Dragon</span></label>
-          <label class="switch-row"><input id="rSpThreeSF" type="checkbox" checked><span data-text="spThreeSF">Three Straight Flushes</span></label>
-          <label class="switch-row"><input id="rSpSixPairs" type="checkbox" checked><span data-text="spSixPairs">Six Pairs</span></label>
-          <label class="switch-row"><input id="rSpThreeStraights" type="checkbox" checked><span data-text="spThreeStraights">Three Straights</span></label>
-          <label class="switch-row"><input id="rSpThreeFlushes" type="checkbox" checked><span data-text="spThreeFlushes">Three Flushes</span></label>
-          <label class="switch-row"><input id="rSpExtra" type="checkbox"><span data-text="spExtraGroup">Extra specials (12 Royals / Big / Small)</span></label>
-        </div>
-      </div>
-
-      <div class="form-section">
-        <h3 data-text="appearance">Appearance</h3>
-        <div class="rules-grid">
-          <label class="field-check"><span data-text="feltTheme">Table felt</span>
-            <select id="feltSelect" class="ctrl-select">
-              <option value="pine" data-text="feltPine">Pine Green</option>
-              <option value="linen" data-text="feltLinen">Warm Linen</option>
-              <option value="navy" data-text="feltNavy">Deep Navy</option>
-              <option value="dark" data-text="feltDark">Low-Glare Dark</option>
-            </select>
-          </label>
-          <label class="switch-row"><input id="fourColorToggle" type="checkbox"><span data-text="fourColor">4-Color suits (colorblind-friendly)</span></label>
-        </div>
+        <details class="adv-rules-details">
+          <summary class="adv-rules-summary" data-text="advancedRules">Advanced rule customization</summary>
+          <div class="rules-grid">
+            <label class="field-check"><span data-text="ruleWheel">A-2-3-4-5 Straight</span>
+              <select id="rWheelRule" class="ctrl-select">
+                <option value="min" data-text="wheelMin">Smallest (5-high)</option>
+                <option value="secondMax" data-text="wheelSecond">2nd largest (&lt; TJQKA)</option>
+                <option value="max" data-text="wheelMax">Largest (&gt; TJQKA)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleTieBreak">Equal hands</span>
+              <select id="rTieBreak" class="ctrl-select">
+                <option value="push" data-text="tiePush">Push (draw 0)</option>
+                <option value="suit" data-text="tieSuit">Suit order (♣&lt;♦&lt;♥&lt;♠)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleShoot">Shoot (3-0 sweep)</span>
+              <select id="rShootRule" class="ctrl-select">
+                <option value="double" data-text="shootDouble">×2 lane total</option>
+                <option value="bonus3" data-text="shootB3">+3 pts</option>
+                <option value="bonus1" data-text="shootB1">+1 pt</option>
+                <option value="none" data-text="shootNone">Off</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleHomerun">Homerun (all 3)</span>
+              <select id="rHomerunRule" class="ctrl-select">
+                <option value="doubleAll" data-text="hrDouble">×2 all (total ×4)</option>
+                <option value="bonus12" data-text="hrB12">+12 (+4 each)</option>
+                <option value="bonus6" data-text="hrB6">+6 (+2 each)</option>
+                <option value="none" data-text="hrNone">Off</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleFoul">Foul handling</span>
+              <select id="rFoulPolicy" class="ctrl-select">
+                <option value="block" data-text="foulBlock">Block foul (safe guard)</option>
+                <option value="allowPenalty" data-text="foulAllow">Allow (pay 3 lanes + shoot)</option>
+              </select>
+            </label>
+            <label class="field-check"><span data-text="ruleFrontTrips">Front Trips</span>
+              <input id="rFrontTrips" class="text-input num-input" type="number" min="1" max="10" value="3">
+            </label>
+            <label class="field-check"><span data-text="ruleMidFH">Middle Full House</span>
+              <input id="rMidFH" class="text-input num-input" type="number" min="1" max="10" value="2">
+            </label>
+            <label class="field-check"><span data-text="ruleMidQuads">Middle Quads</span>
+              <input id="rMidQuads" class="text-input num-input" type="number" min="1" max="20" value="8">
+            </label>
+            <label class="field-check"><span data-text="ruleMidSF">Middle Straight Flush</span>
+              <input id="rMidSF" class="text-input num-input" type="number" min="1" max="25" value="10">
+            </label>
+            <label class="field-check"><span data-text="ruleBackQuads">Back Quads</span>
+              <input id="rBackQuads" class="text-input num-input" type="number" min="1" max="20" value="4">
+            </label>
+            <label class="field-check"><span data-text="ruleBackSF">Back Straight Flush</span>
+              <input id="rBackSF" class="text-input num-input" type="number" min="1" max="25" value="5">
+            </label>
+            <label class="switch-row"><input id="rSpDragon" type="checkbox" checked><span data-text="spDragon">Dragon / Royal Dragon</span></label>
+            <label class="switch-row"><input id="rSpThreeSF" type="checkbox" checked><span data-text="spThreeSF">Three Straight Flushes</span></label>
+            <label class="switch-row"><input id="rSpSixPairs" type="checkbox" checked><span data-text="spSixPairs">Six Pairs</span></label>
+            <label class="switch-row"><input id="rSpThreeStraights" type="checkbox" checked><span data-text="spThreeStraights">Three Straights</span></label>
+            <label class="switch-row"><input id="rSpThreeFlushes" type="checkbox" checked><span data-text="spThreeFlushes">Three Flushes</span></label>
+            <label class="switch-row"><input id="rSpExtra" type="checkbox"><span data-text="spExtraGroup">Extra specials (12 Royals / Big / Small)</span></label>
+          </div>
+        </details>
       </div>
     </div>
     <div class="modal-actions">
@@ -1396,7 +1389,7 @@ SOFTWARE.</pre></details>
   <!-- Non-shifting Top-Layer Manual Popover Toast -->
   <div id="appToast" class="app-toast" popover="manual" role="status" aria-live="polite"></div>
 <script>
-const RELEASE = 'v002';
+const RELEASE = 'v003';
 </script>
 <script>
 /*
@@ -1664,7 +1657,12 @@ const RELEASE = 'v002';
     emptyLog: 'No rounds played yet.',
     viewShowdown: 'Show Result',
     reviewingBar: 'Reviewing board — tap “Show Result” or “New”',
-    enterRoomCode: 'Please enter a 4-character room code first.'
+    enterRoomCode: 'Please enter a 4-character room code first.',
+    advancedRules: 'Advanced rule customization',
+    shareHandDesc: 'Share this exact 13-card hand — scan the QR or send the link to challenge a friend!',
+    challengeLoadedToast: 'Challenge hand loaded!',
+    clearedUndoHint: 'Cleared — tap Undo to restore',
+    suggesting: 'Thinking…'
   };
 
   const zhTW = Object.assign({}, en, {
@@ -1901,7 +1899,12 @@ const RELEASE = 'v002';
     emptyLog: '尚未完成任何牌局。',
     viewShowdown: '查看結算',
     reviewingBar: '復盤中 — 點擊「查看結算」或「新一局」',
-    enterRoomCode: '請先輸入 4 碼房號。'
+    enterRoomCode: '請先輸入 4 碼房號。',
+    advancedRules: '細項規則自訂（進階）',
+    shareHandDesc: '分享這手 13 張牌給朋友挑戰，掃描 QR 或傳送連結，看看誰擺得更高分！',
+    challengeLoadedToast: '已載入好友分享的挑戰手牌！',
+    clearedUndoHint: '已清空擺牌，可按「悔棋」復原',
+    suggesting: '計算中…'
   });
 
   const zhCN = Object.assign({}, zhTW, {
@@ -1959,6 +1962,11 @@ const RELEASE = 'v002';
     ruleFoul: '倒水处理',
     foulBlock: '防呆阻挡（不可提交）',
     foulAllow: '允许倒水（包赔三墩＋打枪）',
+    advancedRules: '细项规则自定义（进阶）',
+    shareHandDesc: '分享这手 13 张牌给朋友挑战，扫描 QR 或发送链接，看看谁摆得更高分！',
+    challengeLoadedToast: '已载入好友分享的挑战手牌！',
+    clearedUndoHint: '已清空摆牌，可按「悔棋」复原',
+    suggesting: '计算中…',
     ruleFrontTrips: '头墩冲三',
     ruleMidFH: '中墩葫芦',
     ruleMidQuads: '中墩铁支',
@@ -4355,23 +4363,50 @@ const RELEASE = 'v002';
     return Object.assign({}, pz, { handCards: hand });
   }
 
-  function dealPuzzleHands(puzzleId, rng) {
-    const pz = resolvePuzzle(puzzleId);
-    if (!pz) return null;
-    const used = new Set(pz.handCards);
+  function dealChallengeHands(hand0, rng) {
+    if (!Array.isArray(hand0) || hand0.length !== 13) return null;
+    const used = new Set(hand0);
+    if (used.size !== 13 || hand0.some(c => !Number.isInteger(c) || c < 0 || c > 51)) return null;
     const rem = [];
     for (let c = 0; c < 52; c++) if (!used.has(c)) rem.push(c);
     for (let i = rem.length - 1; i > 0; i--) {
-      const r = rng ? rng() : Math.random();
+      const r = rng ? rng() : (typeof crypto !== 'undefined' && crypto.getRandomValues
+        ? (crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296)
+        : Math.random());
       const j = Math.floor(r * (i + 1));
       const t = rem[i]; rem[i] = rem[j]; rem[j] = t;
     }
     return [
-      sortByRank(pz.handCards),
+      sortByRank(hand0),
       sortByRank(rem.slice(0, 13)),
       sortByRank(rem.slice(13, 26)),
       sortByRank(rem.slice(26, 39))
     ];
+  }
+
+  function encodeHand(cards) {
+    if (!Array.isArray(cards) || cards.length !== 13) return '';
+    return cards.slice().sort((a, b) => a - b).map(c => c.toString(16).padStart(2, '0')).join('');
+  }
+
+  function decodeHand(code) {
+    if (typeof code !== 'string' || !/^[0-9a-f]{26}$/i.test(code.trim())) return null;
+    const hex = code.trim().toLowerCase();
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < 26; i += 2) {
+      const id = parseInt(hex.slice(i, i + 2), 16);
+      if (id < 0 || id > 51 || seen.has(id)) return null;
+      seen.add(id);
+      out.push(id);
+    }
+    return sortByRank(out);
+  }
+
+  function dealPuzzleHands(puzzleId, rng) {
+    const pz = resolvePuzzle(puzzleId);
+    if (!pz) return null;
+    return dealChallengeHands(pz.handCards, rng);
   }
 
   const api = {
@@ -4415,7 +4450,10 @@ const RELEASE = 'v002';
     exportRecord,
     importRecord,
     resolvePuzzle,
-    dealPuzzleHands
+    dealPuzzleHands,
+    dealChallengeHands,
+    encodeHand,
+    decodeHand
   };
 
   root.ChinesePokerCore = api;
@@ -4991,8 +5029,8 @@ const RELEASE = 'v002';
     };
   }
 
-  // Real-time "◎ Eval" analyzer: Top-3 recommended arrangements + current setting EV gap
-  function evaluateArrangements(hand, currentSetting, rules, opts) {
+  // Phase 1 of "◎ Eval": compute and cache Top-3 + CRN worlds for a 13-card hand + rules (only once per deal/rule)
+  function evaluateHandBase(hand, rules, opts) {
     const o = opts || {};
     const r = rules || C.DEFAULT_RULES;
     const worldCount = o.worlds || 28;
@@ -5012,17 +5050,30 @@ const RELEASE = 'v002';
       return Object.assign({}, item, sim);
     }).sort((a, b) => b.ev - a.ev);
 
-    const best = scored[0];
+    return {
+      best: scored[0],
+      top3: scored.slice(0, 3),
+      scored,
+      worlds,
+      specialDetected: sp,
+      worldsCount: worldCount
+    };
+  }
+
+  // Phase 2 of "◎ Eval": cheaply compare player's completed layout against cached base worlds (0ms when incomplete)
+  function evaluateCurrentAgainstBase(base, currentSetting, rules) {
+    const r = rules || C.DEFAULT_RULES;
+    const sp = base.specialDetected;
     let current = null;
     if (currentSetting) {
       if (currentSetting.special && sp && currentSetting.special === sp.id) {
-        const found = scored.find(x => x.special === sp.id);
+        const found = base.scored.find(x => x.special === sp.id);
         current = found ? Object.assign({ valid: true, foul: false, reason: 'special' }, found) :
-          Object.assign({ valid: true, foul: false, reason: 'special', special: sp.id }, simulateSettingEV({ special: sp.id, front: [], middle: [], back: [] }, worlds, r));
+          Object.assign({ valid: true, foul: false, reason: 'special', special: sp.id }, simulateSettingEV({ special: sp.id, front: [], middle: [], back: [] }, base.worlds, r));
       } else {
         const chk = checkFoul(currentSetting, r);
         if (!chk.foul) {
-          const sim = simulateSettingEV({ front: currentSetting.front, middle: currentSetting.middle, back: currentSetting.back, special: null }, worlds, r);
+          const sim = simulateSettingEV({ front: currentSetting.front, middle: currentSetting.middle, back: currentSetting.back, special: null }, base.worlds, r);
           current = Object.assign({ valid: true, foul: false, reason: 'ok', frontEval: chk.frontEval, middleEval: chk.middleEval, backEval: chk.backEval }, sim);
         } else {
           current = { valid: false, foul: true, reason: chk.reason, ev: null };
@@ -5030,15 +5081,21 @@ const RELEASE = 'v002';
       }
     }
 
-    const deltaEV = current && current.valid ? current.ev - best.ev : null;
+    const deltaEV = current && current.valid ? current.ev - base.best.ev : null;
     return {
-      best,
-      top3: scored.slice(0, 3),
+      best: base.best,
+      top3: base.top3,
       current,
       deltaEV,
       specialDetected: sp,
-      worlds: worldCount
+      worlds: base.worldsCount
     };
+  }
+
+  // Real-time "◎ Eval" analyzer: Top-3 recommended arrangements + current setting EV gap
+  function evaluateArrangements(hand, currentSetting, rules, opts) {
+    const base = evaluateHandBase(hand, rules, opts);
+    return evaluateCurrentAgainstBase(base, currentSetting, rules);
   }
 
   const api = {
@@ -5051,6 +5108,8 @@ const RELEASE = 'v002';
     buildCrnWorlds,
     simulateSettingEV,
     chooseSetting,
+    evaluateHandBase,
+    evaluateCurrentAgainstBase,
     evaluateArrangements
   };
 
@@ -5148,6 +5207,8 @@ const RELEASE = 'v002';
     redoStack: [],
     lastEval: null,
     lastEvalKey: '',
+    evalBaseCache: null,
+    evalBaseKey: '',
     curtainPendingSeat: null,
     // P2P runtime
     p2p: null,
@@ -5316,11 +5377,9 @@ const RELEASE = 'v002';
 
   function applyAppearance() {
     document.documentElement.setAttribute('data-felt', state.felt);
-    const s1 = $('feltSelect'), s2 = $('helpFeltSelect');
-    if (s1) s1.value = state.felt;
+    const s2 = $('helpFeltSelect');
     if (s2) s2.value = state.felt;
-    const c1 = $('fourColorToggle'), c2 = $('helpFourColor');
-    if (c1) c1.checked = state.fourColor;
+    const c2 = $('helpFourColor');
     if (c2) c2.checked = state.fourColor;
   }
 
@@ -5537,6 +5596,8 @@ const RELEASE = 'v002';
     state.seenReqIds = [];
     state.lastEval = null;
     state.lastEvalKey = '';
+    state.evalBaseCache = null;
+    state.evalBaseKey = '';
     state.roundId = 'r' + state.roundNum + '-' + Date.now().toString(36).slice(-4);
     if (!o.keepPuzzle) state.puzzleId = null;
 
@@ -5715,23 +5776,22 @@ const RELEASE = 'v002';
     renderAll();
   }
 
-  // --- Undo / Forward (Constitution: instant vs AI, consent request between humans) ---
+  // --- Undo / Forward (Constitution: instant in arranging or vs AI; consent after lock/end between humans) ---
   function handleUndo() {
     if (state.isSpectator || !state.undoStack.length) return;
-    if (state.mode === 'p2p' && state.committedSettings[state.mySeat]) {
+    const seat = currentViewSeat();
+    // Self-arrangement stage (not yet locked): always instant & private across ALL modes
+    if (state.phase === 'arranging' && !state.committedSettings[seat]) {
+      applyUndo();
+      return;
+    }
+    if (state.mode === 'p2p') {
       showToast(tr('undoDenied'));
       return;
     }
     if (state.mode === 'local' && countHumans() >= 2) {
       openUndoConsent(seatName(state.activeSeat), () => applyUndo());
       return;
-    }
-    if (state.mode === 'p2p' && state.p2p) {
-      if (countHumans() >= 2) {
-        state.p2p.sendTo(state.p2p.hostPeerId, { type: 'cp_undo_req', roundId: state.roundId, seat: state.mySeat });
-        showToast(tr('undoRequestTitle') + '…');
-        return;
-      }
     }
     applyUndo();
   }
@@ -5965,6 +6025,8 @@ const RELEASE = 'v002';
       state.showdownHidden = false;
       state.lastEval = null;
       state.lastEvalKey = '';
+      state.evalBaseCache = null;
+      state.evalBaseKey = '';
       state.phase = 'arranging';
       state.settlement = null;
       renderAll();
@@ -6046,17 +6108,16 @@ const RELEASE = 'v002';
       if (state.isSpectator || state.phase !== 'arranging') return;
       if (msg.roundId && msg.roundId !== state.roundId) return;
       if (state.committedSettings[state.mySeat]) {
-        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: false });
+        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: false, targetSeat: msg.seat });
         return;
       }
       openUndoConsent(seatName(msg.seat), () => {
-        state.p2p.broadcast({ type: 'cp_undo_ack', accepted: true });
-        applyUndo();
+        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: true, roundId: state.roundId, targetSeat: msg.seat });
       });
       return;
     }
     if (msg.type === 'cp_undo_ack') {
-      if (msg.accepted && !state.committedSettings[state.mySeat]) applyUndo();
+      if (msg.accepted && msg.targetSeat === state.mySeat && !state.committedSettings[state.mySeat]) applyUndo();
       else showToast(tr('undoDenied'));
     }
   }
@@ -6146,6 +6207,8 @@ const RELEASE = 'v002';
     $('seat0Role').textContent = state.isSpectator ? tr('modeSpectate') : tr('seatHuman');
     $('seat0Count').textContent = String(getUnplaced(me).length);
     $('seat0Score').textContent = (scores[me] > 0 ? '+' : '') + scores[me];
+    const lvSel = $('levelSelect');
+    if (lvSel) lvSel.hidden = !state.seats.some(s => s.kind === 'ai');
   }
 
   function makeCardEl(cardId, extraClass, onClick, dragMeta) {
@@ -6406,6 +6469,17 @@ const RELEASE = 'v002';
     }
   }
 
+  function appendColoredCards(container, cards) {
+    for (let i = 0; i < cards.length; i++) {
+      const cid = cards[i];
+      const sp = document.createElement('span');
+      sp.className = 'card-tok';
+      sp.style.color = PC.suitColor(PC.suitOf(cid), state.fourColor);
+      sp.textContent = PC.cardLabel(cid);
+      container.appendChild(sp);
+    }
+  }
+
   function renderShowdown() {
     const overlay = $('roundResult');
     if (state.phase !== 'ended' || !state.settlement || state.showdownHidden) {
@@ -6491,7 +6565,7 @@ const RELEASE = 'v002';
           lLbl.textContent = tr(shortKeys[l]);
           const cardsTxt = document.createElement('span');
           cardsTxt.className = 'sd-cards-txt';
-          cardsTxt.textContent = lanes[l].map(PC.cardLabel).join(' ');
+          appendColoredCards(cardsTxt, lanes[l]);
           const catTxt = document.createElement('span');
           catTxt.className = 'sd-lane-cat';
           catTxt.textContent = laneEvals[l] ? catLabel(laneEvals[l]) : '—';
@@ -6508,7 +6582,7 @@ const RELEASE = 'v002';
     }
   }
 
-  // --- Evaluation Panel ("◎ 評估") — strictly non-recursive! ---
+  // --- Evaluation Panel ("◎ 評估") — layered cache: compute base once per hand+rules, only simulate current when 13 cards placed ---
   function refreshEval() {
     const seat = currentViewSeat();
     if (!canUseEvalForSeat(seat) || state.curtainPendingSeat !== null || !state.initialHands[seat].length) {
@@ -6516,13 +6590,18 @@ const RELEASE = 'v002';
       renderEvalBody();
       return;
     }
+    const baseKey = seat + '|' + state.roundId + '|' + C.encodeRules(state.rules) + '|' + state.initialHands[seat].join(',');
+    if (baseKey !== state.evalBaseKey || !state.evalBaseCache) {
+      state.evalBaseKey = baseKey;
+      state.evalBaseCache = AI.evaluateHandBase(state.initialHands[seat], state.rules, { worlds: 24 });
+      state.lastEvalKey = '';
+    }
     const draft = state.drafts[seat];
-    const key = seat + '|' + state.roundId + '|' + C.encodeRules(state.rules) + '|' +
-                (draft.special || (draft.front.join(',') + '/' + draft.middle.join(',') + '/' + draft.back.join(',')));
-    if (key !== state.lastEvalKey) {
-      state.lastEvalKey = key;
-      const curArg = draft.special ? draft : (draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5 ? draft : null);
-      state.lastEval = AI.evaluateArrangements(state.initialHands[seat], curArg, state.rules, { worlds: 24 });
+    const curArg = draft.special ? draft : (draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5 ? draft : null);
+    const curKey = baseKey + '|' + (curArg ? (curArg.special || (curArg.front.join(',') + '/' + curArg.middle.join(',') + '/' + curArg.back.join(','))) : 'incomplete');
+    if (curKey !== state.lastEvalKey) {
+      state.lastEvalKey = curKey;
+      state.lastEval = AI.evaluateCurrentAgainstBase(state.evalBaseCache, curArg, state.rules);
     }
     renderEvalBody();
   }
@@ -6819,19 +6898,31 @@ const RELEASE = 'v002';
     if (state.mode === 'p2p' && state.roomCode) params.set('room', state.roomCode);
     const hash = new URLSearchParams();
     hash.set('r', C.encodeRules(state.rules));
-    if (puzzleId) hash.set('p', puzzleId);
+    if (puzzleId) {
+      hash.set('p', puzzleId);
+    } else if (state.mode !== 'p2p') {
+      const seat = currentViewSeat();
+      const hand = state.initialHands[seat];
+      if (Array.isArray(hand) && hand.length === 13) {
+        hash.set('h', C.encodeHand(hand));
+      }
+    }
     const q = params.toString();
     return (location.protocol === 'file:' ? 'https://peterkuo.github.io/chinese-poker/' : base) +
            (q ? '?' + q : '') + '#' + hash.toString();
   }
 
   function openShareDialog(puzzleId) {
-    const targetUrl = buildShareUrl(puzzleId || state.puzzleId);
+    const targetPuzzle = puzzleId || state.puzzleId;
+    const targetUrl = buildShareUrl(targetPuzzle);
+    const hasChallengeHand = !targetPuzzle && state.mode !== 'p2p' && state.initialHands[currentViewSeat()]?.length === 13;
     const desc = state.mode === 'p2p' && state.roomCode
       ? tr('shareRoomDesc', { room: state.roomCode })
-      : puzzleId
-        ? tr('sharePuzzleDesc', { title: tr(C.resolvePuzzle(puzzleId).titleKey) })
-        : tr('shareDefaultDesc');
+      : targetPuzzle
+        ? tr('sharePuzzleDesc', { title: tr(C.resolvePuzzle(targetPuzzle).titleKey) })
+        : hasChallengeHand
+          ? tr('shareHandDesc')
+          : tr('shareDefaultDesc');
     $('shareDesc').textContent = desc;
     $('shareUrlInput').value = targetUrl;
     const qrBox = $('shareQrBox');
@@ -6873,11 +6964,16 @@ const RELEASE = 'v002';
     const h = new URLSearchParams(location.hash.replace(/^#/, ''));
     if (h.get('r')) state.rules = C.decodeRules(h.get('r'));
     const pz = h.get('p');
+    const sharedHand = h.get('h') ? C.decodeHand(h.get('h')) : null;
     const room = q.get('room');
     if (pz && C.resolvePuzzle(pz)) {
       loadPuzzle(pz);
     } else if (room && P2P) {
       initP2P({ isHost: false, roomCode: room, role: 'player', transport: 'webrtc' });
+    } else if (sharedHand) {
+      const hands = C.dealChallengeHands(sharedHand);
+      startNewRound({ hands });
+      showToast(tr('challengeLoadedToast'));
     } else {
       startNewRound();
     }
@@ -6889,10 +6985,16 @@ const RELEASE = 'v002';
       btn.onclick = () => { const d = $(btn.getAttribute('data-close')); if (d && d.open) d.close(); };
     });
 
-    // Lane header click sets active target lane (or double-click clears lane)
+    // Lane header click sets active target lane (or places picked card if swapPick active; double-click clears lane)
     ['Front', 'Middle', 'Back'].forEach(capId => {
       const key = capId.toLowerCase();
       $('laneHead' + capId).onclick = () => {
+        const seat = currentViewSeat();
+        if (state.swapPick && state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat] &&
+            state.drafts[seat][key].length < laneCapacity(key)) {
+          placeCardIntoLane(state.swapPick.card, key);
+          return;
+        }
         state.targetLane = key;
         renderBoard();
       };
@@ -6921,8 +7023,19 @@ const RELEASE = 'v002';
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
       if (!canUseEvalForSeat(seat)) { showToast(tr('assistOff')); return; }
-      const best = AI.chooseSetting(state.initialHands[seat], 6, state.rules);
-      applySettingToDraft(seat, best);
+      const btn = $('suggestBtn');
+      btn.disabled = true;
+      btn.textContent = tr('suggesting');
+      const roundSnap = state.roundId;
+      setTimeout(() => {
+        btn.textContent = tr('autoArrange');
+        if (state.roundId !== roundSnap || state.phase !== 'arranging' || state.committedSettings[seat]) {
+          renderBoard();
+          return;
+        }
+        const best = AI.chooseSetting(state.initialHands[seat], 6, state.rules);
+        applySettingToDraft(seat, best);
+      }, 0);
     };
     $('sortBtn').onclick = () => {
       const seat = currentViewSeat();
@@ -6948,6 +7061,7 @@ const RELEASE = 'v002';
       state.swapPick = null;
       state.lastEvalKey = '';
       renderAll();
+      showToast(tr('clearedUndoHint'));
     };
     $('declareSpecialBtn').onclick = () => {
       const seat = currentViewSeat();
@@ -7097,13 +7211,11 @@ const RELEASE = 'v002';
       renderAll();
     };
 
-    // Appearance controls synced between Mode dialog & Help dialog
+    // Appearance controls (single source of truth in Help dialog)
     const setFelt = v => { state.felt = v; persist(); applyAppearance(); };
-    const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); };
-    $('feltSelect').onchange = e => setFelt(e.target.value);
-    $('helpFeltSelect').onchange = e => setFelt(e.target.value);
-    $('fourColorToggle').onchange = e => setFour(e.target.checked);
-    $('helpFourColor').onchange = e => setFour(e.target.checked);
+    const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); renderShowdown(); };
+    if ($('helpFeltSelect')) $('helpFeltSelect').onchange = e => setFelt(e.target.value);
+    if ($('helpFourColor')) $('helpFourColor').onchange = e => setFour(e.target.checked);
 
     // Record IO dialog
     $('ioCopyBtn').onclick = () => copyText($('ioTextarea').value);
@@ -7133,6 +7245,8 @@ const RELEASE = 'v002';
         state.showdownHidden = false;
         state.showdownStep = 'all';
         state.lastEvalKey = '';
+        state.evalBaseCache = null;
+        state.evalBaseKey = '';
         if (rec.committedSettings.every(Boolean)) {
           state.committedSettings = rec.committedSettings;
           state.settlement = C.settleRound(rec.committedSettings, rec.rules);
@@ -7215,6 +7329,8 @@ const RELEASE = 'v002';
   };
 
   function boot() {
+    const vEl = $('version');
+    if (vEl && typeof RELEASE === 'string') vEl.textContent = RELEASE + ' by TaiOne';
     initSelects();
     applyAppearance();
     bindEvents();

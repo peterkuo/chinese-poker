@@ -87,6 +87,8 @@
     redoStack: [],
     lastEval: null,
     lastEvalKey: '',
+    evalBaseCache: null,
+    evalBaseKey: '',
     curtainPendingSeat: null,
     // P2P runtime
     p2p: null,
@@ -255,11 +257,9 @@
 
   function applyAppearance() {
     document.documentElement.setAttribute('data-felt', state.felt);
-    const s1 = $('feltSelect'), s2 = $('helpFeltSelect');
-    if (s1) s1.value = state.felt;
+    const s2 = $('helpFeltSelect');
     if (s2) s2.value = state.felt;
-    const c1 = $('fourColorToggle'), c2 = $('helpFourColor');
-    if (c1) c1.checked = state.fourColor;
+    const c2 = $('helpFourColor');
     if (c2) c2.checked = state.fourColor;
   }
 
@@ -476,6 +476,8 @@
     state.seenReqIds = [];
     state.lastEval = null;
     state.lastEvalKey = '';
+    state.evalBaseCache = null;
+    state.evalBaseKey = '';
     state.roundId = 'r' + state.roundNum + '-' + Date.now().toString(36).slice(-4);
     if (!o.keepPuzzle) state.puzzleId = null;
 
@@ -654,23 +656,22 @@
     renderAll();
   }
 
-  // --- Undo / Forward (Constitution: instant vs AI, consent request between humans) ---
+  // --- Undo / Forward (Constitution: instant in arranging or vs AI; consent after lock/end between humans) ---
   function handleUndo() {
     if (state.isSpectator || !state.undoStack.length) return;
-    if (state.mode === 'p2p' && state.committedSettings[state.mySeat]) {
+    const seat = currentViewSeat();
+    // Self-arrangement stage (not yet locked): always instant & private across ALL modes
+    if (state.phase === 'arranging' && !state.committedSettings[seat]) {
+      applyUndo();
+      return;
+    }
+    if (state.mode === 'p2p') {
       showToast(tr('undoDenied'));
       return;
     }
     if (state.mode === 'local' && countHumans() >= 2) {
       openUndoConsent(seatName(state.activeSeat), () => applyUndo());
       return;
-    }
-    if (state.mode === 'p2p' && state.p2p) {
-      if (countHumans() >= 2) {
-        state.p2p.sendTo(state.p2p.hostPeerId, { type: 'cp_undo_req', roundId: state.roundId, seat: state.mySeat });
-        showToast(tr('undoRequestTitle') + '…');
-        return;
-      }
     }
     applyUndo();
   }
@@ -904,6 +905,8 @@
       state.showdownHidden = false;
       state.lastEval = null;
       state.lastEvalKey = '';
+      state.evalBaseCache = null;
+      state.evalBaseKey = '';
       state.phase = 'arranging';
       state.settlement = null;
       renderAll();
@@ -985,17 +988,16 @@
       if (state.isSpectator || state.phase !== 'arranging') return;
       if (msg.roundId && msg.roundId !== state.roundId) return;
       if (state.committedSettings[state.mySeat]) {
-        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: false });
+        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: false, targetSeat: msg.seat });
         return;
       }
       openUndoConsent(seatName(msg.seat), () => {
-        state.p2p.broadcast({ type: 'cp_undo_ack', accepted: true });
-        applyUndo();
+        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: true, roundId: state.roundId, targetSeat: msg.seat });
       });
       return;
     }
     if (msg.type === 'cp_undo_ack') {
-      if (msg.accepted && !state.committedSettings[state.mySeat]) applyUndo();
+      if (msg.accepted && msg.targetSeat === state.mySeat && !state.committedSettings[state.mySeat]) applyUndo();
       else showToast(tr('undoDenied'));
     }
   }
@@ -1085,6 +1087,8 @@
     $('seat0Role').textContent = state.isSpectator ? tr('modeSpectate') : tr('seatHuman');
     $('seat0Count').textContent = String(getUnplaced(me).length);
     $('seat0Score').textContent = (scores[me] > 0 ? '+' : '') + scores[me];
+    const lvSel = $('levelSelect');
+    if (lvSel) lvSel.hidden = !state.seats.some(s => s.kind === 'ai');
   }
 
   function makeCardEl(cardId, extraClass, onClick, dragMeta) {
@@ -1345,6 +1349,17 @@
     }
   }
 
+  function appendColoredCards(container, cards) {
+    for (let i = 0; i < cards.length; i++) {
+      const cid = cards[i];
+      const sp = document.createElement('span');
+      sp.className = 'card-tok';
+      sp.style.color = PC.suitColor(PC.suitOf(cid), state.fourColor);
+      sp.textContent = PC.cardLabel(cid);
+      container.appendChild(sp);
+    }
+  }
+
   function renderShowdown() {
     const overlay = $('roundResult');
     if (state.phase !== 'ended' || !state.settlement || state.showdownHidden) {
@@ -1430,7 +1445,7 @@
           lLbl.textContent = tr(shortKeys[l]);
           const cardsTxt = document.createElement('span');
           cardsTxt.className = 'sd-cards-txt';
-          cardsTxt.textContent = lanes[l].map(PC.cardLabel).join(' ');
+          appendColoredCards(cardsTxt, lanes[l]);
           const catTxt = document.createElement('span');
           catTxt.className = 'sd-lane-cat';
           catTxt.textContent = laneEvals[l] ? catLabel(laneEvals[l]) : '—';
@@ -1447,7 +1462,7 @@
     }
   }
 
-  // --- Evaluation Panel ("◎ 評估") — strictly non-recursive! ---
+  // --- Evaluation Panel ("◎ 評估") — layered cache: compute base once per hand+rules, only simulate current when 13 cards placed ---
   function refreshEval() {
     const seat = currentViewSeat();
     if (!canUseEvalForSeat(seat) || state.curtainPendingSeat !== null || !state.initialHands[seat].length) {
@@ -1455,13 +1470,18 @@
       renderEvalBody();
       return;
     }
+    const baseKey = seat + '|' + state.roundId + '|' + C.encodeRules(state.rules) + '|' + state.initialHands[seat].join(',');
+    if (baseKey !== state.evalBaseKey || !state.evalBaseCache) {
+      state.evalBaseKey = baseKey;
+      state.evalBaseCache = AI.evaluateHandBase(state.initialHands[seat], state.rules, { worlds: 24 });
+      state.lastEvalKey = '';
+    }
     const draft = state.drafts[seat];
-    const key = seat + '|' + state.roundId + '|' + C.encodeRules(state.rules) + '|' +
-                (draft.special || (draft.front.join(',') + '/' + draft.middle.join(',') + '/' + draft.back.join(',')));
-    if (key !== state.lastEvalKey) {
-      state.lastEvalKey = key;
-      const curArg = draft.special ? draft : (draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5 ? draft : null);
-      state.lastEval = AI.evaluateArrangements(state.initialHands[seat], curArg, state.rules, { worlds: 24 });
+    const curArg = draft.special ? draft : (draft.front.length === 3 && draft.middle.length === 5 && draft.back.length === 5 ? draft : null);
+    const curKey = baseKey + '|' + (curArg ? (curArg.special || (curArg.front.join(',') + '/' + curArg.middle.join(',') + '/' + curArg.back.join(','))) : 'incomplete');
+    if (curKey !== state.lastEvalKey) {
+      state.lastEvalKey = curKey;
+      state.lastEval = AI.evaluateCurrentAgainstBase(state.evalBaseCache, curArg, state.rules);
     }
     renderEvalBody();
   }
@@ -1758,19 +1778,31 @@
     if (state.mode === 'p2p' && state.roomCode) params.set('room', state.roomCode);
     const hash = new URLSearchParams();
     hash.set('r', C.encodeRules(state.rules));
-    if (puzzleId) hash.set('p', puzzleId);
+    if (puzzleId) {
+      hash.set('p', puzzleId);
+    } else if (state.mode !== 'p2p') {
+      const seat = currentViewSeat();
+      const hand = state.initialHands[seat];
+      if (Array.isArray(hand) && hand.length === 13) {
+        hash.set('h', C.encodeHand(hand));
+      }
+    }
     const q = params.toString();
     return (location.protocol === 'file:' ? 'https://peterkuo.github.io/chinese-poker/' : base) +
            (q ? '?' + q : '') + '#' + hash.toString();
   }
 
   function openShareDialog(puzzleId) {
-    const targetUrl = buildShareUrl(puzzleId || state.puzzleId);
+    const targetPuzzle = puzzleId || state.puzzleId;
+    const targetUrl = buildShareUrl(targetPuzzle);
+    const hasChallengeHand = !targetPuzzle && state.mode !== 'p2p' && state.initialHands[currentViewSeat()]?.length === 13;
     const desc = state.mode === 'p2p' && state.roomCode
       ? tr('shareRoomDesc', { room: state.roomCode })
-      : puzzleId
-        ? tr('sharePuzzleDesc', { title: tr(C.resolvePuzzle(puzzleId).titleKey) })
-        : tr('shareDefaultDesc');
+      : targetPuzzle
+        ? tr('sharePuzzleDesc', { title: tr(C.resolvePuzzle(targetPuzzle).titleKey) })
+        : hasChallengeHand
+          ? tr('shareHandDesc')
+          : tr('shareDefaultDesc');
     $('shareDesc').textContent = desc;
     $('shareUrlInput').value = targetUrl;
     const qrBox = $('shareQrBox');
@@ -1812,11 +1844,16 @@
     const h = new URLSearchParams(location.hash.replace(/^#/, ''));
     if (h.get('r')) state.rules = C.decodeRules(h.get('r'));
     const pz = h.get('p');
+    const sharedHand = h.get('h') ? C.decodeHand(h.get('h')) : null;
     const room = q.get('room');
     if (pz && C.resolvePuzzle(pz)) {
       loadPuzzle(pz);
     } else if (room && P2P) {
       initP2P({ isHost: false, roomCode: room, role: 'player', transport: 'webrtc' });
+    } else if (sharedHand) {
+      const hands = C.dealChallengeHands(sharedHand);
+      startNewRound({ hands });
+      showToast(tr('challengeLoadedToast'));
     } else {
       startNewRound();
     }
@@ -1828,10 +1865,16 @@
       btn.onclick = () => { const d = $(btn.getAttribute('data-close')); if (d && d.open) d.close(); };
     });
 
-    // Lane header click sets active target lane (or double-click clears lane)
+    // Lane header click sets active target lane (or places picked card if swapPick active; double-click clears lane)
     ['Front', 'Middle', 'Back'].forEach(capId => {
       const key = capId.toLowerCase();
       $('laneHead' + capId).onclick = () => {
+        const seat = currentViewSeat();
+        if (state.swapPick && state.phase === 'arranging' && !state.isSpectator && !state.committedSettings[seat] &&
+            state.drafts[seat][key].length < laneCapacity(key)) {
+          placeCardIntoLane(state.swapPick.card, key);
+          return;
+        }
         state.targetLane = key;
         renderBoard();
       };
@@ -1860,8 +1903,19 @@
       const seat = currentViewSeat();
       if (state.phase !== 'arranging' || state.isSpectator || state.committedSettings[seat]) return;
       if (!canUseEvalForSeat(seat)) { showToast(tr('assistOff')); return; }
-      const best = AI.chooseSetting(state.initialHands[seat], 6, state.rules);
-      applySettingToDraft(seat, best);
+      const btn = $('suggestBtn');
+      btn.disabled = true;
+      btn.textContent = tr('suggesting');
+      const roundSnap = state.roundId;
+      setTimeout(() => {
+        btn.textContent = tr('autoArrange');
+        if (state.roundId !== roundSnap || state.phase !== 'arranging' || state.committedSettings[seat]) {
+          renderBoard();
+          return;
+        }
+        const best = AI.chooseSetting(state.initialHands[seat], 6, state.rules);
+        applySettingToDraft(seat, best);
+      }, 0);
     };
     $('sortBtn').onclick = () => {
       const seat = currentViewSeat();
@@ -1887,6 +1941,7 @@
       state.swapPick = null;
       state.lastEvalKey = '';
       renderAll();
+      showToast(tr('clearedUndoHint'));
     };
     $('declareSpecialBtn').onclick = () => {
       const seat = currentViewSeat();
@@ -2036,13 +2091,11 @@
       renderAll();
     };
 
-    // Appearance controls synced between Mode dialog & Help dialog
+    // Appearance controls (single source of truth in Help dialog)
     const setFelt = v => { state.felt = v; persist(); applyAppearance(); };
-    const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); };
-    $('feltSelect').onchange = e => setFelt(e.target.value);
-    $('helpFeltSelect').onchange = e => setFelt(e.target.value);
-    $('fourColorToggle').onchange = e => setFour(e.target.checked);
-    $('helpFourColor').onchange = e => setFour(e.target.checked);
+    const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); renderShowdown(); };
+    if ($('helpFeltSelect')) $('helpFeltSelect').onchange = e => setFelt(e.target.value);
+    if ($('helpFourColor')) $('helpFourColor').onchange = e => setFour(e.target.checked);
 
     // Record IO dialog
     $('ioCopyBtn').onclick = () => copyText($('ioTextarea').value);
@@ -2072,6 +2125,8 @@
         state.showdownHidden = false;
         state.showdownStep = 'all';
         state.lastEvalKey = '';
+        state.evalBaseCache = null;
+        state.evalBaseKey = '';
         if (rec.committedSettings.every(Boolean)) {
           state.committedSettings = rec.committedSettings;
           state.settlement = C.settleRound(rec.committedSettings, rec.rules);
@@ -2154,6 +2209,8 @@
   };
 
   function boot() {
+    const vEl = $('version');
+    if (vEl && typeof RELEASE === 'string') vEl.textContent = RELEASE + ' by TaiOne';
     initSelects();
     applyAppearance();
     bindEvents();

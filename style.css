@@ -671,7 +671,8 @@ html[data-felt="linen"] .slot-empty {
 }
 .sd-lane.highlight { background: #e8f3ec; }
 .sd-lane-lbl { flex: 0 0 42px; font-weight: 700; color: var(--muted); }
-.sd-cards-txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; flex: 1; }
+.sd-cards-txt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.card-tok { display: inline-block; font-weight: 800; letter-spacing: -0.02em; }
 .sd-lane-cat { color: var(--accent); font-weight: 700; white-space: nowrap; }
 .sd-lane-pts { min-width: 34px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sd-lane-pts.pos { color: var(--ok); }
@@ -728,6 +729,10 @@ html[data-felt="linen"] .slot-empty {
 }
 .seg-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .rules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.adv-rules-details { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 10px; }
+.adv-rules-details[open] { padding-bottom: 10px; }
+.adv-rules-summary { cursor: pointer; font-size: 0.84rem; font-weight: 700; color: var(--accent); padding: 4px 0; list-style-position: inside; }
+.adv-rules-details .rules-grid { margin-top: 8px; }
 .field-check, .field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.82rem; }
 .field-check { flex-direction: column; align-items: stretch; gap: 3px; }
 .switch-row { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; cursor: pointer; }
@@ -823,16 +828,16 @@ html[data-felt="linen"] .slot-empty {
   .mobile-quickbar {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 3px;
+    gap: 4px;
   }
   .mq-btn {
-    min-height: 30px;
+    min-height: 40px;
     padding: 0 3px;
-    border-radius: 7px;
+    border-radius: 8px;
     border: 1px solid var(--felt-border);
     background: var(--felt-chip);
     color: var(--felt-ink);
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
@@ -862,11 +867,11 @@ html[data-felt="linen"] .slot-empty {
   .slot-card-btn, .slot-empty { width: 45px; height: 64px; border-radius: 5px; }
 
   .foul-bar { font-size: 0.72rem; min-height: 24px; padding: 2px 7px; }
-  .tray-hand { min-height: 122px; gap: 3px; padding: 2px 0; align-content: flex-end; }
+  .tray-hand { min-height: 139px; gap: 3px; padding: 2px 0; align-content: flex-end; }
   .tray-card-btn { width: 48px; height: 68px; border-radius: 5px; }
 
   .hand-actions { gap: 4px; }
-  .act-btn { padding: 0 7px; font-size: 0.76rem; flex: 1 1 0; min-height: 42px; }
+  .act-btn { padding: 0 7px; font-size: 0.76rem; flex: 1 1 0; min-height: var(--tap-min); }
   .rules-grid, .seat-config-box, .puzzle-list, .result-scores { grid-template-columns: minmax(0, 1fr); }
   .tool-btn { font-size: 0.72rem; padding: 0 4px; }
   .app-toast { inset: auto auto 54px 50%; }
