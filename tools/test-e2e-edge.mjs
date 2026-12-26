@@ -166,6 +166,13 @@ try {
   assert.equal(await desk.client.eval(`document.getElementById('paneSide').getAttribute('data-side-tab')`), 'eval', 'Eval button must auto-switch right pane to Eval tab');
   const evalTxt = await desk.client.eval(`document.getElementById('evalBody').textContent`);
   assert.ok(evalTxt.includes('EV'), 'Eval panel should display EV analysis');
+  // Clicking #evalStatusTag directly toggles Eval off and back on (no false affordance!)
+  await desk.client.eval(`document.getElementById('evalStatusTag').click()`);
+  await wait(80);
+  assert.equal(await desk.client.eval(`window.ChinesePokerApp.getState().evalOpen`), false, 'Clicking #evalStatusTag must toggle Eval off');
+  await desk.client.eval(`document.getElementById('evalStatusTag').click()`);
+  await wait(150);
+  assert.equal(await desk.client.eval(`window.ChinesePokerApp.getState().evalOpen`), true, 'Clicking #evalStatusTag must toggle Eval back on');
 
   // (d) Mode dialog empty room code Join button must show toast (never silent)
   await desk.client.eval(`document.getElementById('modeBtn').click(); document.querySelector('#modeSegRow [data-mode="p2p"]').click(); document.getElementById('joinRoomBtn').click();`);

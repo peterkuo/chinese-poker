@@ -1618,6 +1618,7 @@
     $('evalToggleBtn').setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
     pill.textContent = state.evalOpen ? tr('evalOn') : tr('evalOff');
     pill.classList.toggle('on', state.evalOpen);
+    pill.setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
 
     if (!state.evalOpen) {
       body.replaceChildren();
@@ -2097,6 +2098,7 @@
       renderToolbar();
     };
     $('evalToggleBtn').onclick = () => toggleEval(false);
+    if ($('evalStatusTag')) $('evalStatusTag').onclick = () => toggleEval(false);
     $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultReplayBtn').onclick = () => { state.showdownHidden = true; renderAll(); };

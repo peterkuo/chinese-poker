@@ -577,8 +577,22 @@ html[data-felt="linen"] .slot-empty {
 .round-log .rl-detail { font-size: 0.72rem; color: var(--muted); }
 
 /* Eval Panel */
-.status-pill { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
-.status-pill.on { background: #d8ebe0; color: #1f4d35; }
+.status-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+button.status-pill { cursor: pointer; }
+button.status-pill:hover { filter: brightness(0.95); }
+.status-pill.on { background: #d8ebe0; border-color: #96c4aa; color: #1f4d35; }
 .eval-body { font-size: 0.8rem; display: flex; flex-direction: column; gap: 7px; }
 .eval-empty { margin: 0; color: var(--muted); }
 .eval-summary {
@@ -1156,7 +1170,7 @@ html[data-felt="linen"] .slot-empty {
         <section class="side-card panel-eval" aria-label="Evaluation">
           <div class="card-head">
             <h2 data-text="evalTitle">◎ Evaluation</h2>
-            <span id="evalStatusTag" class="status-pill">Off</span>
+            <button id="evalStatusTag" type="button" class="status-pill" aria-pressed="false">Off</button>
           </div>
           <div id="evalBody" class="eval-body">
             <p class="eval-empty" data-text="evalPrompt">Enable “◎ Eval” to see AI optimal 3-5-5 arrangements, lane win rates, expected points (EV), and gap vs your layout.</p>
@@ -1441,7 +1455,7 @@ SOFTWARE.</pre></details>
   <!-- Non-shifting Top-Layer Manual Popover Toast -->
   <div id="appToast" class="app-toast" popover="manual" role="status" aria-live="polite"></div>
 <script>
-const RELEASE = 'v004';
+const RELEASE = 'v005';
 </script>
 <script>
 /*
@@ -6806,6 +6820,7 @@ const RELEASE = 'v004';
     $('evalToggleBtn').setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
     pill.textContent = state.evalOpen ? tr('evalOn') : tr('evalOff');
     pill.classList.toggle('on', state.evalOpen);
+    pill.setAttribute('aria-pressed', state.evalOpen ? 'true' : 'false');
 
     if (!state.evalOpen) {
       body.replaceChildren();
@@ -7285,6 +7300,7 @@ const RELEASE = 'v004';
       renderToolbar();
     };
     $('evalToggleBtn').onclick = () => toggleEval(false);
+    if ($('evalStatusTag')) $('evalStatusTag').onclick = () => toggleEval(false);
     $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultReplayBtn').onclick = () => { state.showdownHidden = true; renderAll(); };

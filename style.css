@@ -563,8 +563,22 @@ html[data-felt="linen"] .slot-empty {
 .round-log .rl-detail { font-size: 0.72rem; color: var(--muted); }
 
 /* Eval Panel */
-.status-pill { font-size: 0.7rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
-.status-pill.on { background: #d8ebe0; color: #1f4d35; }
+.status-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+button.status-pill { cursor: pointer; }
+button.status-pill:hover { filter: brightness(0.95); }
+.status-pill.on { background: #d8ebe0; border-color: #96c4aa; color: #1f4d35; }
 .eval-body { font-size: 0.8rem; display: flex; flex-direction: column; gap: 7px; }
 .eval-empty { margin: 0; color: var(--muted); }
 .eval-summary {

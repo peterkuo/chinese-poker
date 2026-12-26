@@ -31,8 +31,9 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
-## 狀態（v004 逐墩比對排行＋南家方位標示發布）
-- `v004`：
+## 狀態（v005 評估面板開關真按鈕化發布）
+- `v005`：將評估面板右上角 `#evalStatusTag`（「關閉／分析中」）由不可點擊 `<span>` 改為真正可點擊切換的 `<button>`（與工具列 `◎ 評估` 雙向同步，消除 False Affordance），並補齊 `POKER-GAME-SPEC.md` 偽按鈕防呆條文與 Edge E2E 點擊驗證（`verify.mjs` 16/16 + E2E 0 errors）。
+- `v004`（`d7c8e73`，封存於 `history/v004.html`）：
   1. 結算畫面「頭墩 / 中墩 / 尾墩」升級為 **4 家強弱排行（`#1`～`#4`）＋當前玩家（南家）對西／北／東三家本墩兩兩勝負明細**（方案 A）；「全部」維持四家三墩總覽。
   2. 玩家（座位 0）統一標示為 **「南家（你）」／`South (You)`**，與西家／北家／東家在牌桌、計分板、紀錄與結算一致對齊，並同步寫入 `POKER-GAME-SPEC.md`、`MAHJONG-GAME-SPEC.md` 及登記全面體檢提案 `R104`（`#2782`）。
   3. 驗收：`verify.mjs` 16/16、`test-e2e-edge.mjs`（含南家標示＋逐墩排行＋兩兩明細切換）0 errors 全數通過。
