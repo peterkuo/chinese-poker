@@ -691,6 +691,58 @@ html[data-felt="linen"] .slot-empty {
 .sd-lane-pts { min-width: 34px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sd-lane-pts.pos { color: var(--ok); }
 .sd-lane-pts.neg { color: var(--danger); }
+.sd-rank-title { font-size: 0.78rem; font-weight: 800; color: var(--accent); margin-top: 2px; }
+.sd-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  flex-wrap: wrap;
+}
+.sd-rank-row.is-me { border-color: var(--accent); background: #eef6f1; }
+.sd-rank-num {
+  min-width: 24px;
+  text-align: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.sd-rank-num.top1 { background: #f2d484; color: #3a2a06; }
+.sd-rank-seat { font-weight: 800; min-width: 68px; white-space: nowrap; }
+.sd-pair-box {
+  margin-top: 2px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sd-pair-head { font-size: 0.75rem; font-weight: 800; color: var(--muted); }
+.sd-pair-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.sd-pair-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sd-pair-chip .pos { color: var(--ok); }
+.sd-pair-chip .neg { color: var(--danger); }
 .result-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 
 /* Mobile Bottom 3 Tabs */
@@ -1016,7 +1068,7 @@ html[data-felt="linen"] .slot-empty {
           <div class="self-zone">
             <div class="self-meta">
               <div class="seat-chip self-chip">
-                <span class="seat-name" id="seat0Name">You</span>
+                <span class="seat-name" id="seat0Name">South (You)</span>
                 <span class="seat-role" id="seat0Role">Human</span>
                 <span class="seat-count" id="seat0Count" dir="ltr">13</span>
                 <span class="seat-score" id="seat0Score" dir="ltr">0</span>
@@ -1389,7 +1441,7 @@ SOFTWARE.</pre></details>
   <!-- Non-shifting Top-Layer Manual Popover Toast -->
   <div id="appToast" class="app-toast" popover="manual" role="status" aria-live="polite"></div>
 <script>
-const RELEASE = 'v003';
+const RELEASE = 'v004';
 </script>
 <script>
 /*
@@ -1570,10 +1622,14 @@ const RELEASE = 'v003';
     resetAndReload: 'Reset & Reload',
     reloadOnly: 'Reload',
     // Dynamic runtime strings
-    you: 'You',
+    you: 'South (You)',
     west: 'West',
     north: 'North',
     east: 'East',
+    laneRankTitle: '{lane} Ranking',
+    lanePairBreakdown: '{me} vs others ({lane})',
+    laneSpecialSkip: 'Special (no lane duel)',
+    laneFoulSkip: 'Foul (auto-loss)',
     seatHuman: 'Human',
     seatAI: 'AI',
     seatRemote: 'Online',
@@ -1812,10 +1868,14 @@ const RELEASE = 'v003';
     fatalTitle: '發生預期外錯誤',
     resetAndReload: '重設設定並重載',
     reloadOnly: '重新載入',
-    you: '你',
+    you: '南家（你）',
     west: '西家',
     north: '北家',
     east: '東家',
+    laneRankTitle: '{lane} 強弱排行',
+    lanePairBreakdown: '{me} 本墩兩兩勝負',
+    laneSpecialSkip: '特殊牌型（免比三墩）',
+    laneFoulSkip: '倒水（本墩判負）',
     seatHuman: '真人',
     seatAI: '電腦',
     seatRemote: '線上',
@@ -2017,6 +2077,14 @@ const RELEASE = 'v003';
     fatalTitle: '发生预期外错误',
     resetAndReload: '重设设置并重载',
     reloadOnly: '重新加载',
+    you: '南家（你）',
+    west: '西家',
+    north: '北家',
+    east: '东家',
+    laneRankTitle: '{lane} 强弱排行',
+    lanePairBreakdown: '{me} 本墩两两胜负',
+    laneSpecialSkip: '特殊牌型（免比三墩）',
+    laneFoulSkip: '倒水（本墩判负）',
     cat0: '乌龙',
     cat1: '对子',
     cat2: '两对',
@@ -6539,47 +6607,165 @@ const RELEASE = 'v003';
     const handsBox = $('showdownHands');
     handsBox.replaceChildren();
     const shortKeys = ['laneShortF', 'laneShortM', 'laneShortB'];
-    for (let i = 0; i < 4; i++) {
+    const laneKeys = ['front', 'middle', 'back'];
+    const laneLabelKeys = ['laneFront', 'laneMiddle', 'laneBack'];
+
+    if (step === 'all') {
+      for (let i = 0; i < 4; i++) {
+        const st = state.committedSettings[i];
+        const evObj = s.evals[i];
+        const card = document.createElement('div');
+        card.className = 'sd-player';
+        const head = document.createElement('div');
+        head.className = 'sd-player-head';
+        const left = document.createElement('span');
+        left.textContent = seatName(i) + (st.special ? ' · ★ ' + specialLabel(st.special) : (evObj.foul ? ' · ' + tr('foulBadge', { a: '' }).trim() : ''));
+        const right = document.createElement('span');
+        right.dir = 'ltr';
+        right.textContent = (s.totals[i] > 0 ? '+' : '') + s.totals[i];
+        head.append(left, right);
+        card.appendChild(head);
+
+        if (!st.special) {
+          const lanes = [st.front, st.middle, st.back];
+          const laneEvals = [evObj.frontEval, evObj.middleEval, evObj.backEval];
+          for (let l = 0; l < 3; l++) {
+            const lr = document.createElement('div');
+            lr.className = 'sd-lane';
+            const lLbl = document.createElement('span');
+            lLbl.className = 'sd-lane-lbl';
+            lLbl.textContent = tr(shortKeys[l]);
+            const cardsTxt = document.createElement('span');
+            cardsTxt.className = 'sd-cards-txt';
+            appendColoredCards(cardsTxt, lanes[l]);
+            const catTxt = document.createElement('span');
+            catTxt.className = 'sd-lane-cat';
+            const ptsBonus = laneEvals[l] ? C.laneWinPoints(laneKeys[l], laneEvals[l], state.rules) : 1;
+            catTxt.textContent = laneEvals[l] ? (catLabel(laneEvals[l]) + (ptsBonus > 1 ? ' +' + ptsBonus : '')) : '—';
+            const ptsTxt = document.createElement('span');
+            const lp = s.laneTotals[i][l];
+            ptsTxt.className = 'sd-lane-pts ' + (lp > 0 ? 'pos' : lp < 0 ? 'neg' : '');
+            ptsTxt.dir = 'ltr';
+            ptsTxt.textContent = (lp > 0 ? '+' : '') + lp;
+            lr.append(lLbl, cardsTxt, catTxt, ptsTxt);
+            card.appendChild(lr);
+          }
+        }
+        handsBox.appendChild(card);
+      }
+      return;
+    }
+
+    // Focused single-lane ranking comparison (Plan A: Front / Middle / Back)
+    const laneIdx = Number(step);
+    const laneKey = laneKeys[laneIdx];
+    const laneTitle = tr(laneLabelKeys[laneIdx]);
+    const me = currentViewSeat();
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'sd-rank-title';
+    titleEl.textContent = tr('laneRankTitle', { lane: laneTitle });
+    handsBox.appendChild(titleEl);
+
+    const entries = [0, 1, 2, 3].map(i => {
       const st = state.committedSettings[i];
       const evObj = s.evals[i];
-      const card = document.createElement('div');
-      card.className = 'sd-player';
-      const head = document.createElement('div');
-      head.className = 'sd-player-head';
-      const left = document.createElement('span');
-      left.textContent = seatName(i) + (st.special ? ' · ★ ' + specialLabel(st.special) : (evObj.foul ? ' · ' + tr('foulBadge', { a: '' }).trim() : ''));
-      const right = document.createElement('span');
-      right.dir = 'ltr';
-      right.textContent = (s.totals[i] > 0 ? '+' : '') + s.totals[i];
-      head.append(left, right);
-      card.appendChild(head);
+      const ev = (!st.special && !evObj.foul) ? [evObj.frontEval, evObj.middleEval, evObj.backEval][laneIdx] : null;
+      const cards = !st.special ? [st.front, st.middle, st.back][laneIdx] : [];
+      const tier = st.special ? 1 : (evObj.foul ? 0 : 2); // 2=normal ranked, 1=special, 0=foul
+      return { seat: i, st, evObj, ev, cards, tier, lanePts: s.laneTotals[i][laneIdx] };
+    });
 
-      if (!st.special) {
-        const lanes = [st.front, st.middle, st.back];
-        const laneEvals = [evObj.frontEval, evObj.middleEval, evObj.backEval];
-        for (let l = 0; l < 3; l++) {
-          const lr = document.createElement('div');
-          lr.className = 'sd-lane' + (step === l ? ' highlight' : '');
-          const lLbl = document.createElement('span');
-          lLbl.className = 'sd-lane-lbl';
-          lLbl.textContent = tr(shortKeys[l]);
-          const cardsTxt = document.createElement('span');
-          cardsTxt.className = 'sd-cards-txt';
-          appendColoredCards(cardsTxt, lanes[l]);
-          const catTxt = document.createElement('span');
-          catTxt.className = 'sd-lane-cat';
-          catTxt.textContent = laneEvals[l] ? catLabel(laneEvals[l]) : '—';
-          const ptsTxt = document.createElement('span');
-          const lp = s.laneTotals[i][l];
-          ptsTxt.className = 'sd-lane-pts ' + (lp > 0 ? 'pos' : lp < 0 ? 'neg' : '');
-          ptsTxt.dir = 'ltr';
-          ptsTxt.textContent = (lp > 0 ? '+' : '') + lp;
-          lr.append(lLbl, cardsTxt, catTxt, ptsTxt);
-          card.appendChild(lr);
-        }
+    entries.sort((a, b) => {
+      if (a.tier !== b.tier) return b.tier - a.tier;
+      if (a.tier === 2 && b.tier === 2) {
+        const cmp = C.compareEvaluated(b.ev, a.ev, state.rules, false);
+        if (cmp !== 0) return cmp;
       }
-      handsBox.appendChild(card);
+      return b.lanePts - a.lanePts || a.seat - b.seat;
+    });
+
+    let rankNum = 0;
+    let prevEv = null;
+    for (const item of entries) {
+      const row = document.createElement('div');
+      row.className = 'sd-rank-row' + (item.seat === me ? ' is-me' : '');
+
+      const badge = document.createElement('span');
+      badge.className = 'sd-rank-num';
+      if (item.tier === 2) {
+        if (!prevEv || C.compareEvaluated(item.ev, prevEv, state.rules, false) !== 0) rankNum++;
+        prevEv = item.ev;
+        badge.textContent = '#' + rankNum;
+        if (rankNum === 1) badge.classList.add('top1');
+      } else if (item.tier === 1) {
+        badge.textContent = '★';
+      } else {
+        badge.textContent = '⚠';
+      }
+
+      const seatEl = document.createElement('span');
+      seatEl.className = 'sd-rank-seat';
+      seatEl.textContent = seatName(item.seat);
+
+      const cardsEl = document.createElement('span');
+      cardsEl.className = 'sd-cards-txt';
+      if (item.tier === 1) {
+        cardsEl.textContent = specialLabel(item.st.special);
+      } else {
+        appendColoredCards(cardsEl, item.cards);
+      }
+
+      const catEl = document.createElement('span');
+      catEl.className = 'sd-lane-cat';
+      if (item.tier === 1) {
+        catEl.textContent = tr('laneSpecialSkip');
+      } else if (item.tier === 0) {
+        catEl.textContent = tr('laneFoulSkip');
+      } else {
+        const bonus = C.laneWinPoints(laneKey, item.ev, state.rules);
+        catEl.textContent = catLabel(item.ev) + (bonus > 1 ? ' +' + bonus : '');
+      }
+
+      const ptsEl = document.createElement('span');
+      ptsEl.className = 'sd-lane-pts ' + (item.lanePts > 0 ? 'pos' : item.lanePts < 0 ? 'neg' : '');
+      ptsEl.dir = 'ltr';
+      ptsEl.textContent = item.tier === 1 ? '★' : ((item.lanePts > 0 ? '+' : '') + item.lanePts);
+
+      row.append(badge, seatEl, cardsEl, catEl, ptsEl);
+      handsBox.appendChild(row);
     }
+
+    // Pairwise breakdown for current player (South) on this specific lane
+    const pairBox = document.createElement('div');
+    pairBox.className = 'sd-pair-box';
+    const pairHead = document.createElement('div');
+    pairHead.className = 'sd-pair-head';
+    pairHead.textContent = tr('lanePairBreakdown', { me: seatName(me), lane: laneTitle });
+    const pairGrid = document.createElement('div');
+    pairGrid.className = 'sd-pair-grid';
+
+    for (let j = 0; j < 4; j++) {
+      if (j === me) continue;
+      const pr = s.pairResults[me][j];
+      const chip = document.createElement('div');
+      chip.className = 'sd-pair-chip';
+      const oppLbl = document.createElement('span');
+      oppLbl.textContent = seatName(j);
+      const resVal = document.createElement('span');
+      resVal.dir = 'ltr';
+      if (pr && pr.type && pr.type.startsWith('special')) {
+        resVal.textContent = '★';
+      } else {
+        const d = (pr && pr.laneDeltas) ? pr.laneDeltas[laneIdx] : 0;
+        resVal.className = d > 0 ? 'pos' : d < 0 ? 'neg' : '';
+        resVal.textContent = d === 0 ? tr('scoreTie') : ((d > 0 ? '+' : '') + d);
+      }
+      chip.append(oppLbl, resVal);
+      pairGrid.appendChild(chip);
+    }
+    pairBox.append(pairHead, pairGrid);
+    handsBox.appendChild(pairBox);
   }
 
   // --- Evaluation Panel ("◎ 評估") — layered cache: compute base once per hand+rules, only simulate current when 13 cards placed ---

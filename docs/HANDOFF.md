@@ -31,8 +31,12 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
-## 狀態（v003 依 REVIEW.md 完成 Top 3 與關鍵 Bug 修繕）
-- `v003`（依 `docs/REVIEW.md` 修繕關鍵 Bug 與 Top 3）：
+## 狀態（v004 逐墩比對排行＋南家方位標示發布）
+- `v004`：
+  1. 結算畫面「頭墩 / 中墩 / 尾墩」升級為 **4 家強弱排行（`#1`～`#4`）＋當前玩家（南家）對西／北／東三家本墩兩兩勝負明細**（方案 A）；「全部」維持四家三墩總覽。
+  2. 玩家（座位 0）統一標示為 **「南家（你）」／`South (You)`**，與西家／北家／東家在牌桌、計分板、紀錄與結算一致對齊，並同步寫入 `POKER-GAME-SPEC.md`、`MAHJONG-GAME-SPEC.md` 及登記全面體檢提案 `R104`（`#2782`）。
+  3. 驗收：`verify.mjs` 16/16、`test-e2e-edge.mjs`（含南家標示＋逐墩排行＋兩兩明細切換）0 errors 全數通過。
+- `v003`（`4a83c07`，封存於 `history/v003.html`）：依 `docs/REVIEW.md` 修繕關鍵 Bug 與 Top 3：
   1. **擺牌期悔棋與 P2P 同步修正（`app.js`）**：`handleUndo()` 在自擺期（`arranging` 且未鎖定）改為所有模式單機即時退回，不再誤彈同意視窗；修正 `cp_undo_req` / `cp_undo_ack` 不再誤 pop 對手本機 `undoStack`。
   2. **拆層快取 `◎ Eval` 消卡頓 ＋ 建議防連點（`chinese-poker-ai.js`、`app.js`）**：新增 `evaluateHandBase()` 與 `evaluateCurrentAgainstBase()`，依手牌＋規則快取 Top-3 與 CRN 模擬世界，未擺滿 13 張前 0ms 複用快取不再每步重算；`#suggestBtn` 計算時顯示「計算中…」防連點。
   3. **版號同步、減法瘦身與手機熱區 44px（`index.html`、`style.css`、`app.js`、`locales.js`）**：`boot()` 動態將 `RELEASE` 寫入 `#version`；`#modeDialog` 17 項細部規則收進 `<details>` 摺疊並移除重複外觀設定；非 AI 局自動隱藏頂欄 `#levelSelect`；點墩標題在選牌時直接放入；手機 `.mq-btn` 拉高至 40px、`.act-btn` 調回 44px、`.tray-hand` 固定 `min-height: 139px` 防跳動，清空補 R099 Undo 提示。

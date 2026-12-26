@@ -213,6 +213,22 @@ try {
   await wait(100);
   assert.equal(await desk.client.eval(`document.getElementById('roundResult').hidden`), false, 'Clicking "Show Result" must reopen showdown overlay');
 
+  // (f) Plan A: Showdown Front/Middle/Back tabs switch to 4-player ranking + pairwise breakdown, and South seat is labeled
+  assert.match(await desk.client.eval(`document.getElementById('seat0Name').textContent`), /南家/, 'Player seat 0 must display South compass direction');
+  await desk.client.eval(`document.querySelector('.step-btn[data-step="0"]').click()`);
+  await wait(100);
+  const laneRankCheck = await desk.client.eval(`({
+    rankRows: document.querySelectorAll('#showdownHands .sd-rank-row').length,
+    pairChips: document.querySelectorAll('#showdownHands .sd-pair-chip').length,
+    hasMeHighlight: !!document.querySelector('#showdownHands .sd-rank-row.is-me')
+  })`);
+  assert.equal(laneRankCheck.rankRows, 4, 'Single-lane showdown must render 4 ranked players');
+  assert.equal(laneRankCheck.pairChips, 3, 'Single-lane showdown must show 3 pairwise comparisons vs opponents');
+  assert.equal(laneRankCheck.hasMeHighlight, true, 'Current player row must be highlighted');
+  await desk.client.eval(`document.querySelector('.step-btn[data-step="all"]').click()`);
+  await wait(80);
+  assert.equal(await desk.client.eval(`document.querySelectorAll('#showdownHands .sd-player').length`), 4, 'All tab must restore 4 full player cards');
+
   // Undo -> Forward symmetry
   await desk.client.eval(`document.getElementById('undoBtn').click()`);
   await wait(120);
