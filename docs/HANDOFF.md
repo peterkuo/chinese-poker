@@ -31,7 +31,14 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
-## 狀態（v002 預覽待確認發布）
+## 狀態（v002 ＋ 七點式穩定性 QA 審查與千局壓測已推送）
+- `v002`（七點式靜態審查 ＋ 千局壓測加固）：
+  - 修復 9 項穩定性／資訊隔離／狀態機問題（採最小局部 Diff）：
+    1. `chinese-poker-core.js`：新增單一權威 `sanitizeStateForPlayer(state, playerId)`（清空全域 `seed`/`deck`/`wall`/`stock`/`undoStack`/`redoStack`/`commitSalts` 與他家 `initialHands`/`drafts`/`committedSettings`/`players[].hand`，並保留 `handCounts`/`committedMask`）、`validateSettingForHand` 驗證 P2P 揭牌持有權與牌數；`verifyCommitment` 防護畸形 `setting` 崩潰；`settleRound` 消除 `pairResults[j][i]` 的 `-0`。
+    2. `p2p-net.js`：`filterSpectatorMessage` 封鎖 `cp_deal_private`、並套用 `sanitizeStateForPlayer` 與側通道欄位剝除；`close()` 將 `heartbeatTimer` 歸零。
+    3. `app.js`：`finalizeRound()` 防重複結算雙重計分；Undo/Redo 快照補齊 `commitHashes`/`commitSalts`/`cryptoProof`/`cryptoVerified`/`roundNum`/`roundHistory`/`showdownStep`/`showdownHidden` 並同步 `persist()`，且 P2P 鎖定後禁止單邊悔棋防死鎖；新增集中式 `cleanup()`、`controllerEpoch`、`seq` 單調序號（`acceptSyncSeq`）與 `resetRemoteSeatsToAi()`，修補 P2P 切回單機/離線卡死與 `reconnectTimers` 洩漏；`onPeerJoin` 支援 `reconnectToken` 續接原席且新真人接手預鎖 AI 席時清空舊 commit；`cp_commit`/`cp_reveal_req`/`cp_reveal_private`/`cp_showdown`/`cp_deal_private` 補齊 `roundId`/`seq`/座位與牌面持有權校驗（客端揭牌改 `sendTo` 房主、客端禁本地 `startNewRound`）；`ioImportBtn` 重置舊回合暫存狀態；掛載 `pagehide` 自動 `cleanup()`。
+  - 驗收：`node tools/state-test.mjs` → `PASS: [chinese-poker] 1000 games, 0 errors`；`offline.mjs` 重建；`verify.mjs` 16/16、`stability-lint` 0 error / 0 warn、`differential`/`properties`/`crypto-p2p`/`mutation`（12/12 KILLED）與 `test-e2e-edge.mjs`（0 errors）全過。
+  - [KNOWN_BUGS_CANDIDATE] [P2P 切回單機與真人補位死鎖] P2P 房主切回單機／離線或斷線未將 `remote` 席重設回 `'ai'`，導致本地結算永久等待；或開房預鎖 AI 席後真人加入未清空該席舊 commit／草稿，導致真人無法提交並被 AI 代打 -> 離開 P2P／切換模式必集中執行 `cleanup()` 與 `resetRemoteSeatsToAi()`，真人接手 AI 席時若非重連（`reconnectToken` 不符）必清空該席 pre-commit 與草稿。
 - `v002`：修復 6 類按鈕無作用／靜默問題（◎ 評估自動切頁、點頭／中／尾墩選目標墩實際生效、結算復盤可叫回結算並停用無效鈕、擺牌全程支援悔棋／前進、模式 P2P 套用與空房號防呆、排序涵蓋三墩、手機牌桌新增快捷工具列），並補上 Gate 6 Button Liveness Audit 與跨撲克家族自檢提案 `R093`（`#2765`）。
 - `v001`（`f4510b8`）：已發布至 `peterkuo/chinese-poker` 與 `webApps v133`。
 

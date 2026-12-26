@@ -36,10 +36,19 @@
   function filterSpectatorMessage(msg) {
     if (!msg || typeof msg !== 'object') return null;
     if (root.MentalPoker && !root.MentalPoker.sanitizeForSpectator(msg)) return null;
-    // Never reveal uncommitted/early private arrangements to spectators
+    // Never reveal uncommitted/early private arrangements or private deals to spectators
     if (msg.type === 'cp_reveal_private') return null;
+    if (msg.type === 'cp_deal_private') return null;
     if (msg.type === 'cp_state_sync' && msg.phase === 'arranging') {
-      return Object.assign({}, msg, { hands: {}, reveals: {} });
+      const cleaned = root.ChinesePokerCore && typeof root.ChinesePokerCore.sanitizeStateForPlayer === 'function'
+        ? root.ChinesePokerCore.sanitizeStateForPlayer(msg, -1)
+        : Object.assign({}, msg);
+      return Object.assign(cleaned, { hands: {}, reveals: {} });
+    }
+    if (msg.seed !== undefined || msg.commitSalts !== undefined || msg.undoStack !== undefined || msg.redoStack !== undefined) {
+      const copy = Object.assign({}, msg);
+      delete copy.seed; delete copy.commitSalts; delete copy.undoStack; delete copy.redoStack;
+      return copy;
     }
     return msg;
   }
@@ -329,7 +338,7 @@
 
     close() {
       this.closed = true;
-      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
       for (const entry of this.conns.values()) {
         try { entry.close(); } catch { /* ignore */ }
       }

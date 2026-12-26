@@ -599,11 +599,11 @@
         const res = scorePair(settings[i], settings[j], r);
         pairResults[i][j] = res;
         pairResults[j][i] = Object.assign({}, res, {
-          delta: -res.delta,
-          baseDelta: res.baseDelta !== undefined ? -res.baseDelta : 0,
-          lanes: res.lanes.map(x => -x),
-          laneDeltas: res.laneDeltas ? res.laneDeltas.map(x => -x) : [0, 0, 0],
-          shoot: -res.shoot,
+          delta: res.delta === 0 ? 0 : -res.delta,
+          baseDelta: res.baseDelta ? -res.baseDelta : 0,
+          lanes: res.lanes.map(x => (x === 0 ? 0 : -x)),
+          laneDeltas: res.laneDeltas ? res.laneDeltas.map(x => (x === 0 ? 0 : -x)) : [0, 0, 0],
+          shoot: res.shoot === 0 ? 0 : -res.shoot,
           type: res.type === 'special_a' ? 'special_b' : res.type === 'special_b' ? 'special_a' :
                 res.type === 'foul_a' ? 'foul_b' : res.type === 'foul_b' ? 'foul_a' : res.type
         });
@@ -757,8 +757,96 @@
   }
 
   function verifyCommitment(roundId, seat, setting, salt, expectedHash) {
-    if (!salt || !expectedHash || typeof expectedHash !== 'string') return false;
+    if (!salt || !expectedHash || typeof expectedHash !== 'string' || !setting || typeof setting !== 'object') return false;
+    if (!setting.special) {
+      if (!Array.isArray(setting.front) || !Array.isArray(setting.middle) || !Array.isArray(setting.back)) return false;
+      if (setting.front.length !== 3 || setting.middle.length !== 5 || setting.back.length !== 5) return false;
+    }
     return sha256Hex(roundId + '|' + seat + '|' + salt + '|' + canonicalSetting(setting)) === expectedHash;
+  }
+
+  function validateSettingForHand(setting, hand, rules) {
+    if (!setting || typeof setting !== 'object' || !Array.isArray(hand) || hand.length !== 13) return false;
+    if (setting.special) {
+      const sp = detectSpecialHand(hand, rules);
+      return Boolean(sp && sp.id === setting.special);
+    }
+    const chk = checkFoul(setting, rules);
+    if (chk.reason === 'incomplete' || chk.reason === 'invalid_cards') return false;
+    if (chk.foul && (!rules || rules.foulPolicy === 'block')) return false;
+    const used = setting.front.concat(setting.middle, setting.back).slice().sort((a, b) => a - b);
+    const owned = hand.slice().sort((a, b) => a - b);
+    for (let i = 0; i < 13; i++) if (used[i] !== owned[i]) return false;
+    return true;
+  }
+
+  function cloneCleanSetting(s) {
+    if (!s || typeof s !== 'object') return null;
+    return {
+      front: Array.isArray(s.front) ? s.front.slice() : [],
+      middle: Array.isArray(s.middle) ? s.middle.slice() : [],
+      back: Array.isArray(s.back) ? s.back.slice() : [],
+      special: s.special || null
+    };
+  }
+
+  function sanitizeStateForPlayer(state, playerId) {
+    if (!state || typeof state !== 'object') return null;
+    const ended = state.phase === 'ended';
+    const out = {};
+    const skipKeys = new Set([
+      'seed', 'deck', 'wall', 'stock', 'uraInd', 'rinshan', 'swapSelected',
+      'undoStack', 'redoStack', 'seenReqIds', 'commitSalts', 'p2p',
+      'reconnectTimers', 'peerTokens', 'peerSeatMap'
+    ]);
+    for (const [k, v] of Object.entries(state)) {
+      if (skipKeys.has(k)) continue;
+      if (k === 'cryptoProof') {
+        out.cryptoProof = ended && v ? JSON.parse(JSON.stringify(v)) : null;
+      } else if (k === 'initialHands' && Array.isArray(v)) {
+        out.handCounts = v.map(h => (Array.isArray(h) ? h.length : 0));
+        out.initialHands = v.map((h, i) => (i === playerId && Array.isArray(h) ? h.slice() : []));
+      } else if (k === 'hands' && v && typeof v === 'object' && !Array.isArray(v)) {
+        out.hands = {};
+        if (v[playerId] !== undefined) {
+          out.hands[playerId] = Array.isArray(v[playerId]) ? v[playerId].slice() : [];
+        }
+      } else if (k === 'drafts' && Array.isArray(v)) {
+        out.drafts = v.map((d, i) => (i === playerId ? cloneCleanSetting(d) : { front: [], middle: [], back: [], special: null }));
+      } else if (k === 'committedSettings' && Array.isArray(v)) {
+        out.committedMask = v.map(Boolean);
+        out.committedSettings = v.map((s, i) => ((ended || i === playerId) ? cloneCleanSetting(s) : null));
+      } else if (k === 'reveals' && v && typeof v === 'object') {
+        out.reveals = ended ? JSON.parse(JSON.stringify(v)) : {};
+      } else if (k === 'players' && Array.isArray(v)) {
+        out.players = v.map(p => {
+          if (!p || typeof p !== 'object') return p;
+          const pid = p.id !== undefined ? p.id : p.seat;
+          const copy = JSON.parse(JSON.stringify(p));
+          if (pid !== playerId) {
+            if (Array.isArray(copy.hand)) { copy.handCount = copy.hand.length; copy.hand = []; }
+            if (Array.isArray(copy.holeCards)) copy.holeCards = [];
+            if ('draft' in copy) copy.draft = null;
+            if (!ended && 'setting' in copy) copy.setting = null;
+          }
+          return copy;
+        });
+      } else if ((k === 'lastEval' || k === 'swapPick') && state.activeSeat !== playerId) {
+        out[k] = null;
+      } else if ((k === 'log' || k === 'roundHistory') && Array.isArray(v)) {
+        out[k] = v.map(entry => {
+          if (!entry || typeof entry !== 'object') return entry;
+          const copy = JSON.parse(JSON.stringify(entry));
+          delete copy.hand; delete copy.holeCards; delete copy.deck;
+          delete copy.seed; delete copy.salt; delete copy.commitSalts;
+          if (!ended) delete copy.setting;
+          return copy;
+        });
+      } else if (v !== undefined && typeof v !== 'function') {
+        out[k] = JSON.parse(JSON.stringify(v));
+      }
+    }
+    return out;
   }
 
   // --- Record Export / Import (CHINESE-POKER-RECORD v1) ---
@@ -1010,6 +1098,8 @@
     canonicalSetting,
     createCommitment,
     verifyCommitment,
+    validateSettingForHand,
+    sanitizeStateForPlayer,
     exportRecord,
     importRecord,
     resolvePuzzle,

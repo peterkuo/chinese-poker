@@ -96,7 +96,12 @@
     isSpectator: false,
     transportMode: 'webrtc',
     peerSeatMap: {},
-    reconnectTimers: {}
+    peerTokens: {},
+    reconnectTimers: {},
+    controllerEpoch: 0,
+    seq: 0,
+    lastSyncSeq: -1,
+    seenReqIds: []
   };
 
   function tr(key, vars) {
@@ -170,7 +175,15 @@
       committedSettings: state.committedSettings.map(s => s ? {
         front: s.front.slice(), middle: s.middle.slice(), back: s.back.slice(), special: s.special || null
       } : null),
+      commitHashes: state.commitHashes.slice(),
+      commitSalts: state.commitSalts.slice(),
+      cryptoProof: state.cryptoProof,
+      cryptoVerified: state.cryptoVerified,
       settlement: state.settlement,
+      showdownStep: state.showdownStep,
+      showdownHidden: state.showdownHidden,
+      roundNum: state.roundNum,
+      roundHistory: state.roundHistory.slice(),
       scoresCopy: activeScores().slice()
     };
   }
@@ -183,11 +196,20 @@
     state.committedSettings = snap.committedSettings.map(s => s ? {
       front: s.front.slice(), middle: s.middle.slice(), back: s.back.slice(), special: s.special || null
     } : null);
+    if (Array.isArray(snap.commitHashes)) state.commitHashes = snap.commitHashes.slice();
+    if (Array.isArray(snap.commitSalts)) state.commitSalts = snap.commitSalts.slice();
+    if ('cryptoProof' in snap) state.cryptoProof = snap.cryptoProof;
+    if ('cryptoVerified' in snap) state.cryptoVerified = Boolean(snap.cryptoVerified);
     state.settlement = snap.settlement;
+    if ('showdownStep' in snap) state.showdownStep = snap.showdownStep;
+    if ('showdownHidden' in snap) state.showdownHidden = Boolean(snap.showdownHidden);
+    if (typeof snap.roundNum === 'number') state.roundNum = snap.roundNum;
+    if (Array.isArray(snap.roundHistory)) state.roundHistory = snap.roundHistory.slice();
     state.swapPick = null;
     if (snap.scoresCopy) {
       const arr = activeScores();
       for (let i = 0; i < 4; i++) arr[i] = snap.scoresCopy[i];
+      persist();
     }
     state.lastEvalKey = '';
     renderAll();
@@ -394,7 +416,49 @@
   }
 
   // --- Round Lifecycle & Mental Poker SRA + Commit-Reveal ---
+  function clearReconnectTimers() {
+    for (const k of Object.keys(state.reconnectTimers)) {
+      clearTimeout(state.reconnectTimers[k]);
+      delete state.reconnectTimers[k];
+    }
+  }
+
+  function cleanup(opts) {
+    const o = opts || {};
+    clearReconnectTimers();
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    undoConsentCallback = null;
+    state.controllerEpoch++;
+    state.lastSyncSeq = -1;
+    if (o.closeP2P !== false && state.p2p) {
+      try { state.p2p.close(); } catch { /* ignore */ }
+      state.p2p = null;
+    }
+  }
+
+  function resetRemoteSeatsToAi() {
+    for (const s of state.seats) {
+      if (s.kind === 'remote') s.kind = 'ai';
+    }
+  }
+
+  function nextSyncSeq() {
+    state.seq += 1;
+    return state.seq;
+  }
+
+  function acceptSyncSeq(msg) {
+    if (!msg || typeof msg.seq !== 'number') return true;
+    if (msg.seq <= state.lastSyncSeq) return false;
+    state.lastSyncSeq = msg.seq;
+    return true;
+  }
+
   function startNewRound(opts) {
+    if (state.mode === 'p2p' && !state.isHost) {
+      showToast(tr('modeP2P'));
+      return;
+    }
     const o = opts || {};
     state.phase = 'arranging';
     state.settlement = null;
@@ -409,6 +473,7 @@
     state.targetLane = 'front';
     state.undoStack = [];
     state.redoStack = [];
+    state.seenReqIds = [];
     state.lastEval = null;
     state.lastEvalKey = '';
     state.roundId = 'r' + state.roundNum + '-' + Date.now().toString(36).slice(-4);
@@ -502,18 +567,30 @@
       setting = { front: draft.front.slice(), middle: draft.middle.slice(), back: draft.back.slice(), special: null };
     }
 
-    pushUndo();
+    if (state.mode !== 'p2p') pushUndo();
     commitSeatInternal(seat, setting);
 
     if (state.mode === 'p2p' && state.p2p) {
-      // Phase 1: Broadcast SHA-256 commitment ONLY (never reveals layout before all players lock!)
-      state.p2p.broadcast({
-        type: 'cp_commit',
-        roundId: state.roundId,
-        seat,
-        commitment: state.commitHashes[seat]
-      });
-      if (state.isHost) checkP2PAllCommitted();
+      // Phase 1: Send SHA-256 commitment ONLY (never reveals layout before all players lock!)
+      state.undoStack = [];
+      state.redoStack = [];
+      if (state.isHost) {
+        state.p2p.broadcast({
+          type: 'cp_commit',
+          roundId: state.roundId,
+          seat,
+          commitment: state.commitHashes[seat],
+          seq: nextSyncSeq()
+        });
+        checkP2PAllCommitted();
+      } else {
+        state.p2p.sendTo(state.p2p.hostPeerId, {
+          type: 'cp_commit',
+          roundId: state.roundId,
+          seat,
+          commitment: state.commitHashes[seat]
+        });
+      }
       renderAll();
       return;
     }
@@ -537,6 +614,8 @@
   }
 
   function finalizeRound() {
+    if (state.phase === 'ended' || state.settlement) return;
+    if (!state.committedSettings.every(Boolean)) return;
     state.phase = 'ended';
     state.showdownHidden = false;
     const settlement = C.settleRound(state.committedSettings, state.rules);
@@ -564,6 +643,7 @@
       state.p2p.broadcast({
         type: 'cp_showdown',
         roundId: state.roundId,
+        seq: nextSyncSeq(),
         settings: state.committedSettings,
         settlement,
         cryptoVerified: state.cryptoVerified,
@@ -576,14 +656,18 @@
 
   // --- Undo / Forward (Constitution: instant vs AI, consent request between humans) ---
   function handleUndo() {
-    if (!state.undoStack.length) return;
+    if (state.isSpectator || !state.undoStack.length) return;
+    if (state.mode === 'p2p' && state.committedSettings[state.mySeat]) {
+      showToast(tr('undoDenied'));
+      return;
+    }
     if (state.mode === 'local' && countHumans() >= 2) {
       openUndoConsent(seatName(state.activeSeat), () => applyUndo());
       return;
     }
     if (state.mode === 'p2p' && state.p2p) {
       if (countHumans() >= 2) {
-        state.p2p.broadcast({ type: 'cp_undo_req', seat: state.mySeat });
+        state.p2p.sendTo(state.p2p.hostPeerId, { type: 'cp_undo_req', roundId: state.roundId, seat: state.mySeat });
         showToast(tr('undoRequestTitle') + '…');
         return;
       }
@@ -599,7 +683,8 @@
   }
 
   function handleRedo() {
-    if (!state.redoStack.length) return;
+    if (state.isSpectator || !state.redoStack.length) return;
+    if (state.mode === 'p2p' && state.committedSettings[state.mySeat]) return;
     const next = state.redoStack.pop();
     state.undoStack.push(cloneSnapshot());
     restoreSnapshot(next);
@@ -635,13 +720,14 @@
       showToast(tr('offlineP2pWarn'));
       return;
     }
-    if (state.p2p) state.p2p.close();
+    cleanup();
     state.mode = 'p2p';
     state.isHost = Boolean(opts.isHost);
     state.isSpectator = opts.role === 'spectator';
     state.roomCode = P2P.normalizeRoomCode(opts.roomCode) || P2P.genRoomCode();
     state.transportMode = opts.transport || state.transportMode || 'webrtc';
     state.peerSeatMap = {};
+    state.peerTokens = {};
     state.mySeat = state.isHost ? 0 : 1;
 
     const transport = new P2P.PeerTransport({
@@ -660,14 +746,15 @@
         }
         renderAll();
       },
-      onPeerJoin: (peerId, role) => {
+      onPeerJoin: (peerId, role, joinMsg) => {
         if (!state.isHost) return;
         if (role === 'spectator') {
           transport.sendTo(peerId, {
             type: 'cp_state_sync',
+            seq: nextSyncSeq(),
             phase: state.phase,
             rulesCode: C.encodeRules(state.rules),
-            commitHashes: state.commitHashes,
+            commitHashes: state.commitHashes.slice(),
             roundId: state.roundId,
             hands: {},
             reveals: {}
@@ -675,8 +762,23 @@
           updateP2PInfo();
           return;
         }
-        // Assign an available AI seat to joining human player
+        // Reconnect by token or assign an available AI seat to joining human player
         let seat = state.peerSeatMap[peerId];
+        let isReconnect = false;
+        const tok = joinMsg && joinMsg.reconnectToken;
+        if (seat === undefined && tok) {
+          const prevSeat = [1, 2, 3].find(s => state.peerTokens[s] && state.peerTokens[s] === tok);
+          if (prevSeat !== undefined) {
+            for (const [oldPid, s] of Object.entries(state.peerSeatMap)) {
+              if (s === prevSeat) delete state.peerSeatMap[oldPid];
+            }
+            seat = prevSeat;
+            state.peerSeatMap[peerId] = seat;
+            state.seats[seat].kind = 'remote';
+            state.controllerEpoch++;
+            isReconnect = true;
+          }
+        }
         if (seat === undefined) {
           seat = [1, 2, 3].find(s => !Object.values(state.peerSeatMap).includes(s));
           if (seat === undefined) {
@@ -684,22 +786,33 @@
             return;
           }
           state.peerSeatMap[peerId] = seat;
+          if (tok) state.peerTokens[seat] = tok;
           state.seats[seat].kind = 'remote';
+          state.controllerEpoch++;
+          if (state.phase === 'arranging') {
+            state.commitHashes[seat] = null;
+            state.commitSalts[seat] = null;
+            state.committedSettings[seat] = null;
+          }
         }
         // Clear any pending reconnect timer
         if (state.reconnectTimers[seat]) {
           clearTimeout(state.reconnectTimers[seat]);
           delete state.reconnectTimers[seat];
         }
+        if (!isReconnect && state.phase === 'arranging') {
+          state.drafts[seat] = { front: [], middle: [], back: [], special: null };
+        }
         // Deal this player their private encrypted hand ONLY
         transport.sendTo(peerId, {
           type: 'cp_deal_private',
+          seq: nextSyncSeq(),
           roundId: state.roundId,
           seat,
           rulesCode: C.encodeRules(state.rules),
-          hand: state.initialHands[seat],
+          hand: state.initialHands[seat].slice(),
           assistPolicy: state.assistPolicy,
-          commitHashes: state.commitHashes
+          commitHashes: state.commitHashes.slice()
         });
         updateP2PInfo();
         renderAll();
@@ -710,6 +823,9 @@
         if (seat === undefined) return;
         if (reason === 'voluntary') {
           delete state.peerSeatMap[peerId];
+          delete state.peerTokens[seat];
+          if (state.reconnectTimers[seat]) { clearTimeout(state.reconnectTimers[seat]); delete state.reconnectTimers[seat]; }
+          state.controllerEpoch++;
           state.seats[seat].kind = 'ai';
           if (state.phase === 'arranging' && !state.committedSettings[seat]) {
             commitSeatInternal(seat, AI.chooseSetting(state.initialHands[seat], state.seats[seat].level, state.rules));
@@ -718,9 +834,18 @@
           showToast(tr('peerLeftHandover'));
         } else {
           showToast(tr('peerDisconnected'));
+          if (state.reconnectTimers[seat]) clearTimeout(state.reconnectTimers[seat]);
+          const epochAtLeave = state.controllerEpoch;
+          const roundAtLeave = state.roundId;
           state.reconnectTimers[seat] = setTimeout(() => {
+            delete state.reconnectTimers[seat];
+            if (state.mode !== 'p2p' || !state.isHost) return;
+            if (state.controllerEpoch !== epochAtLeave || state.roundId !== roundAtLeave) return;
+            if (state.seats[seat].kind !== 'remote') return;
             if (state.phase === 'arranging' && !state.committedSettings[seat]) {
+              state.controllerEpoch++;
               state.seats[seat].kind = 'ai';
+              delete state.peerSeatMap[peerId];
               commitSeatInternal(seat, AI.chooseSetting(state.initialHands[seat], state.seats[seat].level, state.rules));
               showToast(tr('peerTimeoutSettled'));
               checkP2PAllCommitted();
@@ -743,12 +868,13 @@
     for (const [peerId, seat] of Object.entries(state.peerSeatMap)) {
       state.p2p.sendTo(peerId, {
         type: 'cp_deal_private',
+        seq: nextSyncSeq(),
         roundId: state.roundId,
         seat,
         rulesCode: C.encodeRules(state.rules),
-        hand: state.initialHands[seat],
+        hand: state.initialHands[seat].slice(),
         assistPolicy: state.assistPolicy,
-        commitHashes: state.commitHashes
+        commitHashes: state.commitHashes.slice()
       });
     }
   }
@@ -756,6 +882,9 @@
   function handleP2PMessage(msg, fromPeer) {
     if (!msg || !msg.type) return;
     if (msg.type === 'cp_deal_private' && !state.isHost && !state.isSpectator) {
+      if (!msg.roundId || !Array.isArray(msg.hand) || msg.hand.length !== 13) return;
+      if (!Number.isInteger(msg.seat) || msg.seat < 0 || msg.seat > 3) return;
+      if (!acceptSyncSeq(msg)) return;
       state.roundId = msg.roundId;
       state.mySeat = msg.seat;
       state.activeSeat = msg.seat;
@@ -765,35 +894,54 @@
       state.initialHands[msg.seat] = C.sortByRank(msg.hand);
       state.drafts = [0, 1, 2, 3].map(() => ({ front: [], middle: [], back: [], special: null }));
       state.committedSettings = [null, null, null, null];
-      state.commitHashes = msg.commitHashes || [null, null, null, null];
+      state.commitSalts = [null, null, null, null];
+      state.commitHashes = Array.isArray(msg.commitHashes) ? msg.commitHashes.slice() : [null, null, null, null];
+      state.undoStack = [];
+      state.redoStack = [];
+      state.swapPick = null;
+      state.cryptoProof = null;
+      state.cryptoVerified = false;
+      state.showdownHidden = false;
+      state.lastEval = null;
+      state.lastEvalKey = '';
       state.phase = 'arranging';
       state.settlement = null;
       renderAll();
       return;
     }
     if (msg.type === 'cp_state_sync' && state.isSpectator) {
+      if (!acceptSyncSeq(msg)) return;
       state.roundId = msg.roundId;
       state.rules = C.decodeRules(msg.rulesCode);
-      state.commitHashes = msg.commitHashes || [null, null, null, null];
+      state.commitHashes = Array.isArray(msg.commitHashes) ? msg.commitHashes.slice() : [null, null, null, null];
       state.phase = msg.phase;
       renderAll();
       return;
     }
     if (msg.type === 'cp_commit') {
       const seat = msg.seat;
-      if (state.isHost && state.peerSeatMap[fromPeer] !== seat) return;
-      state.commitHashes[seat] = msg.commitment;
+      if (!Number.isInteger(seat) || seat < 0 || seat > 3) return;
+      if (state.phase !== 'arranging' || msg.roundId !== state.roundId) return;
+      if (typeof msg.commitment !== 'string' || !/^[0-9a-f]{64}$/i.test(msg.commitment)) return;
       if (state.isHost) {
-        state.p2p.broadcast({ type: 'cp_commit', roundId: state.roundId, seat, commitment: msg.commitment });
+        if (state.peerSeatMap[fromPeer] !== seat) return;
+        if (state.commitHashes[seat]) return;
+        state.commitHashes[seat] = msg.commitment;
+        state.p2p.broadcast({ type: 'cp_commit', roundId: state.roundId, seat, commitment: msg.commitment, seq: nextSyncSeq() });
         checkP2PAllCommitted();
+      } else {
+        if (!acceptSyncSeq(msg)) return;
+        if (!state.commitHashes[seat]) state.commitHashes[seat] = msg.commitment;
       }
       renderSeats();
       return;
     }
     if (msg.type === 'cp_reveal_req' && !state.isHost && !state.isSpectator) {
+      if (state.phase !== 'arranging' || msg.roundId !== state.roundId) return;
+      if (!acceptSyncSeq(msg)) return;
       const mySet = state.committedSettings[state.mySeat];
       if (mySet) {
-        state.p2p.broadcast({
+        state.p2p.sendTo(state.p2p.hostPeerId, {
           type: 'cp_reveal_private',
           roundId: state.roundId,
           seat: state.mySeat,
@@ -805,9 +953,16 @@
     }
     if (msg.type === 'cp_reveal_private' && state.isHost) {
       const seat = msg.seat;
+      if (!Number.isInteger(seat) || seat < 0 || seat > 3) return;
+      if (state.phase !== 'arranging' || msg.roundId !== state.roundId) return;
       if (state.peerSeatMap[fromPeer] !== seat) return;
+      if (state.committedSettings[seat]) return;
       if (!C.verifyCommitment(state.roundId, seat, msg.setting, msg.salt, state.commitHashes[seat])) {
         showToast('Commit mismatch detected!');
+        return;
+      }
+      if (!C.validateSettingForHand(msg.setting, state.initialHands[seat], state.rules)) {
+        showToast('Invalid revealed hand!');
         return;
       }
       state.committedSettings[seat] = msg.setting;
@@ -816,6 +971,8 @@
       return;
     }
     if (msg.type === 'cp_showdown' && !state.isHost) {
+      if (msg.roundId !== state.roundId || state.phase === 'ended') return;
+      if (!acceptSyncSeq(msg)) return;
       state.committedSettings = msg.settings;
       state.settlement = msg.settlement;
       state.phase = 'ended';
@@ -825,6 +982,12 @@
       return;
     }
     if (msg.type === 'cp_undo_req') {
+      if (state.isSpectator || state.phase !== 'arranging') return;
+      if (msg.roundId && msg.roundId !== state.roundId) return;
+      if (state.committedSettings[state.mySeat]) {
+        state.p2p.sendTo(fromPeer, { type: 'cp_undo_ack', accepted: false });
+        return;
+      }
       openUndoConsent(seatName(msg.seat), () => {
         state.p2p.broadcast({ type: 'cp_undo_ack', accepted: true });
         applyUndo();
@@ -832,19 +995,19 @@
       return;
     }
     if (msg.type === 'cp_undo_ack') {
-      if (msg.accepted) applyUndo();
+      if (msg.accepted && !state.committedSettings[state.mySeat]) applyUndo();
       else showToast(tr('undoDenied'));
     }
   }
 
   function checkP2PAllCommitted() {
-    if (!state.isHost || !state.p2p) return;
+    if (!state.isHost || !state.p2p || state.phase !== 'arranging') return;
     const allLocked = [0, 1, 2, 3].every(i => Boolean(state.commitHashes[i]));
     if (!allLocked) return;
     if (state.committedSettings.every(Boolean)) {
       finalizeRound();
     } else {
-      state.p2p.broadcast({ type: 'cp_reveal_req', roundId: state.roundId });
+      state.p2p.broadcast({ type: 'cp_reveal_req', roundId: state.roundId, seq: nextSyncSeq() });
     }
   }
 
@@ -1825,7 +1988,9 @@
       renderRuleTag();
       $('modeDialog').close();
       if (nextMode !== 'p2p') {
-        if (state.p2p) { state.p2p.close(); state.p2p = null; state.roomCode = ''; }
+        cleanup();
+        resetRemoteSeatsToAi();
+        state.roomCode = '';
         state.mode = nextMode;
         state.isSpectator = false;
         startNewRound();
@@ -1856,13 +2021,16 @@
       initP2P({ isHost: false, roomCode: code, role: 'spectator', transport: $('p2pTransportSelect').value });
     };
     $('leaveToAiBtn').onclick = () => {
-      if (state.p2p) { state.p2p.leaveVoluntarily(); state.p2p = null; }
+      if (state.p2p) { state.p2p.leaveVoluntarily(); }
+      cleanup();
+      resetRemoteSeatsToAi();
       state.mode = 'solo'; state.roomCode = ''; state.isSpectator = false;
       updateP2PInfo();
       startNewRound();
     };
     $('disconnectBtn').onclick = () => {
-      if (state.p2p) { state.p2p.close(); state.p2p = null; }
+      cleanup();
+      resetRemoteSeatsToAi();
       state.mode = 'solo'; state.roomCode = ''; state.isSpectator = false;
       updateP2PInfo();
       renderAll();
@@ -1896,6 +2064,14 @@
         state.cryptoVerified = rec.cryptoVerified;
         state.initialHands = rec.initialHands;
         state.drafts = [0, 1, 2, 3].map(() => ({ front: [], middle: [], back: [], special: null }));
+        state.commitHashes = [null, null, null, null];
+        state.commitSalts = [null, null, null, null];
+        state.undoStack = [];
+        state.redoStack = [];
+        state.swapPick = null;
+        state.showdownHidden = false;
+        state.showdownStep = 'all';
+        state.lastEvalKey = '';
         if (rec.committedSettings.every(Boolean)) {
           state.committedSettings = rec.committedSettings;
           state.settlement = C.settleRound(rec.committedSettings, rec.rules);
@@ -1941,6 +2117,7 @@
     };
     window.addEventListener('error', e => showFatal(e.error || e.message));
     window.addEventListener('unhandledrejection', e => showFatal(e.reason));
+    window.addEventListener('pagehide', () => cleanup());
     $('fatalResetBtn').onclick = () => {
       try { localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
       location.replace(location.href);
