@@ -250,6 +250,7 @@
     });
     const shareBtn = $('shareBtn'); if (shareBtn) { shareBtn.title = tr('share'); shareBtn.setAttribute('aria-label', tr('share')); }
     const helpBtn = $('help'); if (helpBtn) { helpBtn.title = tr('help'); helpBtn.setAttribute('aria-label', tr('help')); }
+    const resCloseBtn = $('resultCloseBtn'); if (resCloseBtn) { resCloseBtn.title = tr('close'); resCloseBtn.setAttribute('aria-label', tr('close')); }
     const sortBtn = $('sortBtn'); if (sortBtn) sortBtn.textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
     renderRuleTag();
     renderAll();
@@ -1333,7 +1334,7 @@
       const li = document.createElement('li');
       const top = document.createElement('div');
       top.className = 'rl-top';
-      top.textContent = '#' + r.roundNum + '  ' + r.totals.map((v, i) => seatName(i).slice(0, 2) + ':' + (v > 0 ? '+' : '') + v).join(' ');
+      top.textContent = '#' + r.roundNum + '  ' + r.totals.map((v, i) => seatName(i).replace(/\s*[（(].*?[）)]\s*/g, '') + ':' + (v > 0 ? '+' : '') + v).join(' ');
       li.appendChild(top);
       const detParts = [];
       for (const sh of r.shoots) detParts.push(tr('shootBadge', { a: seatName(sh.from), b: seatName(sh.to) }));
@@ -2102,6 +2103,7 @@
     $('newRoundBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultNextBtn').onclick = () => startNewRound({ keepPuzzle: state.mode === 'puzzle' });
     $('resultReplayBtn').onclick = () => { state.showdownHidden = true; renderAll(); };
+    if ($('resultCloseBtn')) $('resultCloseBtn').onclick = () => { state.showdownHidden = true; renderAll(); };
     $('resultShareBtn').onclick = () => openShareDialog(state.puzzleId);
     $('modeBtn').onclick = openModeDialog;
     $('shareBtn').onclick = () => openShareDialog(state.puzzleId);

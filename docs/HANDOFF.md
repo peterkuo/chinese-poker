@@ -31,8 +31,14 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
-## 狀態（v005 評估面板開關真按鈕化發布）
-- `v005`：將評估面板右上角 `#evalStatusTag`（「關閉／分析中」）由不可點擊 `<span>` 改為真正可點擊切換的 `<button>`（與工具列 `◎ 評估` 雙向同步，消除 False Affordance），並補齊 `POKER-GAME-SPEC.md` 偽按鈕防呆條文與 Edge E2E 點擊驗證（`verify.mjs` 16/16 + E2E 0 errors）。
+## 狀態（2026-12-27 UI/Layout 規範對齊）
+- `layout-spec-fix`（對齊最新 `POKER-GAME-SPEC.md` 五大版面規範）：
+  1. **桌機 >= 960px 左側 100% 全滿屏大牌桌（`style.css`）**：套用 CSS Grid ＋ `.workspace { display: contents }`，將 `.topbar` 收進右側欄（`308px–344px`）最上方（零重複 DOM id、不影響手機頂列），左側 `1280×800` 牌桌滿高 `782px`；並將桌機牌面改為視窗自適應放大（三墩 `slotW=91px`、手牌 `trayW=60px` 單排鋪滿，垂直／水平 `0px` 溢出）。
+  2. **18 語系家別方位補齊與防截字（`locales.js`、`app.js`、`style.css`）**：補齊 15 個語系的 `you` / `west` / `north` / `east`（全 18 語系齊備）與 `close`；修正 `zh-TW`/`zh-CN` `lanePairBreakdown` 缺少 `{lane}` 佔位符（`stability-lint` 歸零）；`.self-chip .seat-name` 取消 `max-width` 防止截斷「南家（你）」/`South (You)`；紀錄 `.rl-top` 去除 `.slice(0, 2)` 並改為自動換行完整顯示方位名稱。
+  3. **消除偽按鈕＋結算彈窗 `×` 關閉鍵（`index.html`、`style.css`、`app.js`）**：確認 `#evalStatusTag` 為真 `<button>` 雙向切換開關；將 `#resultStepLabel` 自 `.status-pill.on` 改為靜態 `.step-label` 避免偽按鈕誤導；結算彈窗 `#roundResult` 補上右上角低調 `×` 關閉鍵 `#resultCloseBtn`（支援 RTL `inset-inline-end`），關閉後可檢視殘餘牌面並以「查看結算」重開；`.pcard-svg` 補上 `pointer-events: none`。
+  4. **驗證補強（`tools/test-e2e-edge.mjs`）**：修復 `finally` 吞掉例外之問題，新增桌機左側滿屏對齊、牌面放大、無垂直溢出、手牌中心點 `elementFromPoint` Hit-Test、`#seat0Name` 未截字、`#evalStatusTag` 真 `<button>`、`#resultCloseBtn` 開關與手機頂列位置斷言。
+  5. **驗收**：`offline.mjs` 重建；`verify.mjs` 16/16、`stability-lint` 0 error / 0 warn、`test-e2e-edge.mjs` 全數 PASS（`desktop tableH=782 slotW=91 trayW=60`, `mobile=0px`, `errors=0`）。
+- `v005`（`bba5ade`）：將評估面板右上角 `#evalStatusTag`（「關閉／分析中」）由不可點擊 `<span>` 改為真正可點擊切換的 `<button>`（與工具列 `◎ 評估` 雙向同步，消除 False Affordance），並補齊 `POKER-GAME-SPEC.md` 偽按鈕防呆條文與 Edge E2E 點擊驗證（`verify.mjs` 16/16 + E2E 0 errors）。
 - `v004`（`d7c8e73`，封存於 `history/v004.html`）：
   1. 結算畫面「頭墩 / 中墩 / 尾墩」升級為 **4 家強弱排行（`#1`～`#4`）＋當前玩家（南家）對西／北／東三家本墩兩兩勝負明細**（方案 A）；「全部」維持四家三墩總覽。
   2. 玩家（座位 0）統一標示為 **「南家（你）」／`South (You)`**，與西家／北家／東家在牌桌、計分板、紀錄與結算一致對齊，並同步寫入 `POKER-GAME-SPEC.md`、`MAHJONG-GAME-SPEC.md` 及登記全面體檢提案 `R104`（`#2782`）。

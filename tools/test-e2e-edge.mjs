@@ -121,23 +121,56 @@ try {
   await desk.client.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await wait(700);
 
-  const dInfo = await desk.client.eval(`({
-    lang: document.documentElement.lang,
-    version: document.getElementById('version')?.textContent,
-    overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
-    hasSide: getComputedStyle(document.querySelector('.pane-side')).display !== 'none',
-    mobileTabsHidden: getComputedStyle(document.querySelector('.mobile-tabs')).display === 'none',
-    traySvgCount: document.querySelectorAll('#trayHand svg.pcard-svg').length,
-    undoText: document.getElementById('undoBtn')?.textContent,
-    fwdText: document.getElementById('redoBtn')?.textContent,
-    moreAppsHref: document.getElementById('moreAppsLink')?.href
-  })`);
+  const dInfo = await desk.client.eval(`(() => {
+    const tbl = document.querySelector('.pane-table').getBoundingClientRect();
+    const top = document.querySelector('.topbar').getBoundingClientRect();
+    const side = document.querySelector('.pane-side').getBoundingClientRect();
+    const slot = document.querySelector('.slot-empty, .slot-card-btn')?.getBoundingClientRect();
+    const trayCard = document.querySelector('#trayHand .tray-card-btn')?.getBoundingClientRect();
+    const felt = document.querySelector('.table-felt');
+    const seat0 = document.getElementById('seat0Name')?.getBoundingClientRect();
+    const hitTray = trayCard ? document.elementFromPoint(trayCard.left + trayCard.width / 2, trayCard.top + trayCard.height / 2) : null;
+    return {
+      lang: document.documentElement.lang,
+      version: document.getElementById('version')?.textContent,
+      overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      hasSide: getComputedStyle(document.querySelector('.pane-side')).display !== 'none',
+      mobileTabsHidden: getComputedStyle(document.querySelector('.mobile-tabs')).display === 'none',
+      traySvgCount: document.querySelectorAll('#trayHand svg.pcard-svg').length,
+      undoText: document.getElementById('undoBtn')?.textContent,
+      fwdText: document.getElementById('redoBtn')?.textContent,
+      moreAppsHref: document.getElementById('moreAppsLink')?.href,
+      tableTop: Math.round(tbl.top),
+      topbarTop: Math.round(top.top),
+      tableRight: Math.round(tbl.right),
+      topbarLeft: Math.round(top.left),
+      sideLeft: Math.round(side.left),
+      tableHeight: Math.round(tbl.height),
+      feltOverflowY: felt ? felt.scrollHeight > felt.clientHeight + 2 : false,
+      slotW: slot ? Math.round(slot.width) : 0,
+      trayCardW: trayCard ? Math.round(trayCard.width) : 0,
+      trayHitOk: !!(hitTray && hitTray.closest('#trayHand .tray-card-btn')),
+      seat0W: seat0 ? Math.round(seat0.width) : 0,
+      seat0Clipped: (() => { const el = document.getElementById('seat0Name'); return el ? el.scrollWidth > el.clientWidth + 1 : true; })(),
+      evalTagIsButton: document.getElementById('evalStatusTag')?.tagName === 'BUTTON',
+      hasResultCloseBtn: document.getElementById('resultCloseBtn')?.tagName === 'BUTTON'
+    };
+  })()`);
   assert.equal(dInfo.lang, 'zh-TW');
   assert.match(dInfo.version, /^v\d{3,} by TaiOne$/);
   assert.equal(dInfo.overflow, false, 'Desktop horizontal overflow!');
   assert.equal(dInfo.hasSide, true);
   assert.equal(dInfo.mobileTabsHidden, true);
   assert.equal(dInfo.traySvgCount, 13, 'Must render 13 SVG cards in tray');
+  assert.ok(Math.abs(dInfo.tableTop - dInfo.topbarTop) <= 2, `Desktop left table top (${dInfo.tableTop}) must align with right topbar top (${dInfo.topbarTop})`);
+  assert.ok(dInfo.tableRight <= dInfo.topbarLeft + 2, `Desktop left table (${dInfo.tableRight}) must sit left of topbar (${dInfo.topbarLeft})`);
+  assert.ok(dInfo.tableHeight >= 760, `Desktop table height must span full viewport height, got ${dInfo.tableHeight}`);
+  assert.equal(dInfo.feltOverflowY, false, 'Desktop table-felt must not overflow vertically at 1280x800');
+  assert.ok(dInfo.slotW >= 80, `Desktop lane cards should scale up comfortably (>=80px), got ${dInfo.slotW}px`);
+  assert.equal(dInfo.trayHitOk, true, 'Desktop tray card center must pass elementFromPoint hit-test');
+  assert.equal(dInfo.seat0Clipped, false, 'Player seat compass label must not be truncated');
+  assert.equal(dInfo.evalTagIsButton, true, '#evalStatusTag must be a real <button>');
+  assert.equal(dInfo.hasResultCloseBtn, true, '#resultCloseBtn must be a real <button>');
   assert.match(dInfo.undoText, /悔棋/);
   assert.match(dInfo.fwdText, /前進/);
   assert.doesNotMatch(dInfo.fwdText, /重做/);
@@ -219,6 +252,13 @@ try {
   await desk.client.eval(`document.getElementById('submitBtn').click()`);
   await wait(100);
   assert.equal(await desk.client.eval(`document.getElementById('roundResult').hidden`), false, 'Clicking "Show Result" must reopen showdown overlay');
+  // Close showdown overlay via the new subtle × close button
+  await desk.client.eval(`document.getElementById('resultCloseBtn').click()`);
+  await wait(100);
+  assert.equal(await desk.client.eval(`document.getElementById('roundResult').hidden`), true, 'Clicking #resultCloseBtn (×) must close showdown overlay');
+  await desk.client.eval(`document.getElementById('submitBtn').click()`);
+  await wait(100);
+  assert.equal(await desk.client.eval(`document.getElementById('roundResult').hidden`), false, 'Reopening showdown overlay after × close must work');
 
   // (f) Plan A: Showdown Front/Middle/Back tabs switch to 4-player ranking + pairwise breakdown, and South seat is labeled
   assert.match(await desk.client.eval(`document.getElementById('seat0Name').textContent`), /南家/, 'Player seat 0 must display South compass direction');
@@ -258,8 +298,20 @@ try {
   watch(mob.client, 'mobile');
   await mob.client.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await wait(600);
-  const mOv0 = await mob.client.eval(`document.documentElement.scrollWidth - window.innerWidth`);
+  const mInfo = await mob.client.eval(`(() => {
+    const tbl = document.querySelector('.pane-table').getBoundingClientRect();
+    const top = document.querySelector('.topbar').getBoundingClientRect();
+    const seatEl = document.getElementById('seat0Name');
+    return {
+      ov: document.documentElement.scrollWidth - window.innerWidth,
+      topAboveTable: top.bottom <= tbl.top + 4,
+      seat0Clipped: seatEl ? seatEl.scrollWidth > seatEl.clientWidth + 1 : true
+    };
+  })()`);
+  const mOv0 = mInfo.ov;
   assert.ok(mOv0 <= 0, `Mobile table overflow: ${mOv0}px`);
+  assert.equal(mInfo.topAboveTable, true, 'Mobile topbar must remain above the table');
+  assert.equal(mInfo.seat0Clipped, false, 'Mobile South seat label must not be truncated');
 
   // Place 3 cards into Front lane, switch Record -> Eval -> Table, assert preserved!
   await mob.client.eval(`const bs = document.querySelectorAll('#trayHand .tray-card-btn'); bs[0].click(); bs[1].click(); bs[2].click();`);
@@ -301,8 +353,11 @@ try {
   assert.equal(await off.client.eval(`document.querySelectorAll('#trayHand svg.pcard-svg').length`), 13);
 
   assert.equal(errors.length, 0, 'Browser errors detected:\n' + errors.join('\n'));
-  console.log(`PASS e2e-edge: desktop(1280x800)=0px, mobile(390x844)=${mOv0}px, 3-tabs-keep-lanes=OK, qr-svg=${qrCheck.w}x${qrCheck.h}, special-dragon=OK, undo/redo/io=OK, p2p-dual-tab=OK, offline-file=OK, errors=0`);
+  console.log(`PASS e2e-edge: desktop(1280x800)=0px tableH=${dInfo.tableHeight} slotW=${dInfo.slotW} trayW=${dInfo.trayCardW}, mobile(390x844)=${mOv0}px, 3-tabs-keep-lanes=OK, qr-svg=${qrCheck.w}x${qrCheck.h}, eval-toggle=OK, close-x=OK, special-dragon=OK, undo/redo/io=OK, p2p-dual-tab=OK, offline-file=OK, errors=0`);
   desk.client.close(); mob.client.close(); host.client.close(); guest.client.close(); off.client.close();
+} catch (err) {
+  console.error(err);
+  process.exitCode = 1;
 } finally {
   try { proc.kill('SIGKILL'); } catch { /* ignore */ }
   server.close();

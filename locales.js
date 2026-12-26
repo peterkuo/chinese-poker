@@ -37,6 +37,7 @@
     modePuzzle: 'Puzzle',
     share: 'Share',
     help: 'Help',
+    close: 'Close',
     cancel: 'Cancel',
     copy: 'Copy',
     copyLink: 'Copy Link',
@@ -284,6 +285,7 @@
     modePuzzle: '擺牌練習',
     share: '分享',
     help: '說明',
+    close: '關閉',
     cancel: '取消',
     copy: '複製',
     copyLink: '複製連結',
@@ -427,7 +429,7 @@
     north: '北家',
     east: '東家',
     laneRankTitle: '{lane} 強弱排行',
-    lanePairBreakdown: '{me} 本墩兩兩勝負',
+    lanePairBreakdown: '{me} {lane}兩兩勝負',
     laneSpecialSkip: '特殊牌型（免比三墩）',
     laneFoulSkip: '倒水（本墩判負）',
     seatHuman: '真人',
@@ -527,6 +529,7 @@
     modeLocal: '同机传玩',
     modePuzzle: '摆牌练习',
     help: '说明',
+    close: '关闭',
     undo: '↶ 悔棋',
     forward: '↷ 前进',
     evalBtn: '◎ 评估',
@@ -636,7 +639,7 @@
     north: '北家',
     east: '东家',
     laneRankTitle: '{lane} 强弱排行',
-    lanePairBreakdown: '{me} 本墩两两胜负',
+    lanePairBreakdown: '{me} {lane}两两胜负',
     laneSpecialSkip: '特殊牌型（免比三墩）',
     laneFoulSkip: '倒水（本墩判负）',
     cat0: '乌龙',
@@ -670,7 +673,8 @@
       checkUpdate: '更新を確認してインストール', updates: 'インストール版は手動更新です：「更新を確認してインストール」をタップしてください。',
       browserUpdates: 'オンライン閲覧時は自動で更新を確認します。', download: 'オフラインHTMLを保存',
       downloadHelp: '単一HTMLファイルでオフライン利用できます。', fixedVersion: '固定バージョンHTML（オンラインでも自動更新されません）。',
-      moreApps: 'TaiOne の他のアプリを見る ↗', cancel: 'キャンセル', copy: 'コピー', copyLink: 'リンクをコピー', accept: '承諾', decline: '拒否'
+      moreApps: 'TaiOne の他のアプリを見る ↗', close: '閉じる', cancel: 'キャンセル', copy: 'コピー', copyLink: 'リンクをコピー', accept: '承諾', decline: '拒否',
+      you: '南家（あなた）', west: '西家', north: '北家', east: '東家'
     }),
     ko: makePack({
       appTitle: '차이니즈 포커', modeSolo: '솔로 AI', modeLocal: '번갈아 하기', modeP2P: '온라인 P2P',
@@ -682,7 +686,8 @@
       checkUpdate: '업데이트 확인 및 설치', updates: '설치된 앱은 수동 업데이트합니다: “업데이트 확인 및 설치”를 누르세요.',
       browserUpdates: '브라우저에서는 자동으로 업데이트를 확인합니다.', download: '오프라인 HTML 다운로드',
       downloadHelp: '단일 HTML 파일로 오프라인 플레이가 가능합니다.', fixedVersion: '오프라인 고정 버전 HTML(자동 업데이트 없음).',
-      moreApps: 'TaiOne의 다른 앱 보기 ↗', cancel: '취소', copy: '복사', accept: '수락', decline: '거절'
+      moreApps: 'TaiOne의 다른 앱 보기 ↗', close: '닫기', cancel: '취소', copy: '복사', accept: '수락', decline: '거절',
+      you: '남 (나)', west: '서', north: '북', east: '동'
     }),
     es: makePack({
       appTitle: 'Póker Chino', modeSolo: 'Solo vs IA', modeLocal: 'Pasar y jugar', share: 'Compartir', help: 'Ayuda',
@@ -694,7 +699,8 @@
       checkUpdate: 'Buscar e instalar actualizaciones', updates: 'Toca “Buscar e instalar actualizaciones” para actualizar la app instalada.',
       browserUpdates: 'Se comprueban actualizaciones automáticamente en línea.', download: 'Descargar HTML sin conexión',
       downloadHelp: 'Guarda un archivo HTML autónomo para jugar sin conexión.', fixedVersion: 'HTML fijo sin conexión (no se actualiza automáticamente).',
-      moreApps: 'Ver otras apps de TaiOne ↗', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceptar', decline: 'Rechazar'
+      moreApps: 'Ver otras apps de TaiOne ↗', close: 'Cerrar', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceptar', decline: 'Rechazar',
+      you: 'Sur (Tú)', west: 'Oeste', north: 'Norte', east: 'Este'
     }),
     pt: makePack({
       appTitle: 'Pôquer Chinês', modeSolo: 'Solo vs IA', modeLocal: 'Passar e jogar', share: 'Compartilhar', help: 'Ajuda',
@@ -706,7 +712,8 @@
       checkUpdate: 'Verificar e instalar atualizações', updates: 'Toque em “Verificar e instalar atualizações” no app instalado.',
       browserUpdates: 'Atualizações verificadas automaticamente no navegador.', download: 'Baixar HTML offline',
       downloadHelp: 'Salva um arquivo HTML portátil para uso offline.', fixedVersion: 'Versão fixa HTML offline (sem atualização automática).',
-      moreApps: 'Explorar outros apps de TaiOne ↗', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceitar', decline: 'Recusar'
+      moreApps: 'Explorar outros apps de TaiOne ↗', close: 'Fechar', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceitar', decline: 'Recusar',
+      you: 'Sul (Você)', west: 'Oeste', north: 'Norte', east: 'Leste'
     }),
     fr: makePack({
       appTitle: 'Poker Chinois', modeSolo: 'Solo vs IA', modeLocal: 'Tour à tour', share: 'Partager', help: 'Aide',
@@ -718,7 +725,8 @@
       checkUpdate: 'Vérifier et installer les mises à jour', updates: 'Appuyez sur « Vérifier et installer les mises à jour ».',
       browserUpdates: 'Les mises à jour sont vérifiées automatiquement en ligne.', download: 'Télécharger le HTML hors ligne',
       downloadHelp: 'Enregistre un fichier HTML autonome utilisable hors ligne.', fixedVersion: 'HTML fixe hors ligne (aucune mise à jour automatique).',
-      moreApps: 'Découvrir les autres apps de TaiOne ↗', cancel: 'Annuler', copy: 'Copier', accept: 'Accepter', decline: 'Refuser'
+      moreApps: 'Découvrir les autres apps de TaiOne ↗', close: 'Fermer', cancel: 'Annuler', copy: 'Copier', accept: 'Accepter', decline: 'Refuser',
+      you: 'Sud (Vous)', west: 'Ouest', north: 'Nord', east: 'Est'
     }),
     de: makePack({
       appTitle: 'Chinesisches Poker', modeSolo: 'Solo vs KI', modeLocal: 'Weitergeben', share: 'Teilen', help: 'Hilfe',
@@ -730,7 +738,8 @@
       checkUpdate: 'Updates prüfen und installieren', updates: 'Tippe auf „Updates prüfen und installieren“.',
       browserUpdates: 'Im Browser wird automatisch nach Updates gesucht.', download: 'Offline-HTML laden',
       downloadHelp: 'Speichert eine eigenständige HTML-Datei.', fixedVersion: 'Feste Offline-HTML-Version (kein Auto-Update).',
-      moreApps: 'Weitere Apps von TaiOne entdecken ↗', cancel: 'Abbrechen', copy: 'Kopieren', accept: 'Annehmen', decline: 'Ablehnen'
+      moreApps: 'Weitere Apps von TaiOne entdecken ↗', close: 'Schließen', cancel: 'Abbrechen', copy: 'Kopieren', accept: 'Annehmen', decline: 'Ablehnen',
+      you: 'Süd (Du)', west: 'West', north: 'Nord', east: 'Ost'
     }),
     it: makePack({
       appTitle: 'Poker Cinese', modeSolo: 'Solo vs IA', modeLocal: 'Passa e gioca', share: 'Condividi', help: 'Aiuto',
@@ -742,7 +751,8 @@
       checkUpdate: 'Controlla e installa aggiornamenti', updates: 'Tocca “Controlla e installa aggiornamenti”.',
       browserUpdates: 'Gli aggiornamenti si controllano automaticamente online.', download: 'Scarica HTML offline',
       downloadHelp: 'Salva un unico file HTML utilizzabile offline.', fixedVersion: 'HTML offline fisso (nessun aggiornamento automatico).',
-      moreApps: 'Scopri altre app di TaiOne ↗', cancel: 'Annulla', copy: 'Copia', accept: 'Accetta', decline: 'Rifiuta'
+      moreApps: 'Scopri altre app di TaiOne ↗', close: 'Chiudi', cancel: 'Annulla', copy: 'Copia', accept: 'Accetta', decline: 'Rifiuta',
+      you: 'Sud (Tu)', west: 'Ovest', north: 'Nord', east: 'Est'
     }),
     ru: makePack({
       appTitle: 'Китайский покер', modeSolo: 'Соло с ИИ', modeLocal: 'По очереди', share: 'Поделиться', help: 'Справка',
@@ -754,7 +764,8 @@
       checkUpdate: 'Проверить и установить обновления', updates: 'Нажмите «Проверить и установить обновления».',
       browserUpdates: 'В браузере обновления проверяются автоматически.', download: 'Скачать офлайн HTML',
       downloadHelp: 'Сохраняет автономный HTML-файл.', fixedVersion: 'Фиксированный офлайн HTML (без автообновления).',
-      moreApps: 'Другие приложения TaiOne ↗', cancel: 'Отмена', copy: 'Копировать', accept: 'Принять', decline: 'Отклонить'
+      moreApps: 'Другие приложения TaiOne ↗', close: 'Закрыть', cancel: 'Отмена', copy: 'Копировать', accept: 'Принять', decline: 'Отклонить',
+      you: 'Юг (Вы)', west: 'Запад', north: 'Север', east: 'Восток'
     }),
     tr: makePack({
       appTitle: 'Çin Pokeri', modeSolo: 'YZ’ye karşı', modeLocal: 'Sırayla oyna', share: 'Paylaş', help: 'Yardım',
@@ -766,7 +777,8 @@
       checkUpdate: 'Güncellemeleri kontrol et ve yükle', updates: '“Güncellemeleri kontrol et ve yükle” seçeneğine dokunun.',
       browserUpdates: 'Tarayıcıda güncellemeler otomatik kontrol edilir.', download: 'Çevrimdışı HTML indir',
       downloadHelp: 'Çevrimdışı çalışan tek HTML dosyası kaydeder.', fixedVersion: 'Sabit çevrimdışı HTML sürümü (otomatik güncellenmez).',
-      moreApps: 'TaiOne’un diğer uygulamaları ↗', cancel: 'İptal', copy: 'Kopyala', accept: 'Kabul', decline: 'Reddet'
+      moreApps: 'TaiOne’un diğer uygulamaları ↗', close: 'Kapat', cancel: 'İptal', copy: 'Kopyala', accept: 'Kabul', decline: 'Reddet',
+      you: 'Güney (Sen)', west: 'Batı', north: 'Kuzey', east: 'Doğu'
     }),
     ar: makePack({
       appTitle: 'بوكر صيني', modeSolo: 'ضد الذكاء', modeLocal: 'تمرير الجهاز', share: 'مشاركة', help: 'مساعدة',
@@ -778,7 +790,8 @@
       checkUpdate: 'التحقق من التحديثات وتثبيتها', updates: 'اضغط على «التحقق من التحديثات وتثبيتها».',
       browserUpdates: 'يتم التحقق من التحديثات تلقائيًا عبر الإنترنت.', download: 'تنزيل HTML دون اتصال',
       downloadHelp: 'يحفظ ملف HTML مستقل يعمل دون اتصال.', fixedVersion: 'نسخة HTML ثابتة دون اتصال (لا تتحدث تلقائيًا).',
-      moreApps: 'استكشف تطبيقات TaiOne الأخرى ↗', cancel: 'إلغاء', copy: 'نسخ', accept: 'قبول', decline: 'رفض'
+      moreApps: 'استكشف تطبيقات TaiOne الأخرى ↗', close: 'إغلاق', cancel: 'إلغاء', copy: 'نسخ', accept: 'قبول', decline: 'رفض',
+      you: 'الجنوب (أنت)', west: 'الغرب', north: 'الشمال', east: 'الشرق'
     }),
     hi: makePack({
       appTitle: 'चाइनीज़ पोकर', modeSolo: 'AI के साथ', modeLocal: 'बारी-बारी खेलें', share: 'शेयर', help: 'मदद',
@@ -790,7 +803,8 @@
       checkUpdate: 'अपडेट जांचें और इंस्टॉल करें', updates: '“अपडेट जांचें और इंस्टॉल करें” पर टैप करें।',
       browserUpdates: 'ब्राउज़र में अपडेट अपने आप जाँचे जाते हैं।', download: 'ऑफ़लाइन HTML डाउनलोड करें',
       downloadHelp: 'ऑफ़लाइन खेलने के लिए एक पोर्टेबल HTML फ़ाइल सहेजता है।', fixedVersion: 'स्थिर ऑफ़लाइन HTML संस्करण (स्वतः अपडेट नहीं)।',
-      moreApps: 'TaiOne के अन्य ऐप देखें ↗', cancel: 'रद्द करें', copy: 'कॉपी', accept: 'स्वीकार', decline: 'अस्वीकार'
+      moreApps: 'TaiOne के अन्य ऐप देखें ↗', close: 'बंद करें', cancel: 'रद्द करें', copy: 'कॉपी', accept: 'स्वीकार', decline: 'अस्वीकार',
+      you: 'दक्षिण (आप)', west: 'पश्चिम', north: 'उत्तर', east: 'पूर्व'
     }),
     bn: makePack({
       appTitle: 'চাইনিজ পোকার', modeSolo: 'AI এর সাথে', modeLocal: 'পালা করে খেলা', share: 'শেয়ার', help: 'সহায়তা',
@@ -802,7 +816,8 @@
       checkUpdate: 'আপডেট যাচাই ও ইনস্টল করুন', updates: '“আপডেট যাচাই ও ইনস্টল করুন”-এ ট্যাপ করুন।',
       browserUpdates: 'অনলাইনে ব্রাউজারে আপডেট স্বয়ংক্রিয়ভাবে যাচাই হয়।', download: 'অফলাইন HTML ডাউনলোড',
       downloadHelp: 'অফলাইনে খেলার জন্য একটি একক HTML ফাইল সংরক্ষণ করে।', fixedVersion: 'স্থির অফলাইন HTML সংস্করণ (স্বয়ংক্রিয় আপডেট নেই)।',
-      moreApps: 'TaiOne-এর অন্যান্য অ্যাপ দেখুন ↗', cancel: 'বাতিল', copy: 'কপি', accept: 'গ্রহণ', decline: 'প্রত্যাখ্যান'
+      moreApps: 'TaiOne-এর অন্যান্য অ্যাপ দেখুন ↗', close: 'বন্ধ করুন', cancel: 'বাতিল', copy: 'কপি', accept: 'গ্রহণ', decline: 'প্রত্যাখ্যান',
+      you: 'দক্ষিণ (আপনি)', west: 'পশ্চিম', north: 'উত্তর', east: 'পূর্ব'
     }),
     id: makePack({
       appTitle: 'Capsa Susun', modeSolo: 'Solo vs AI', modeLocal: 'Gantian', share: 'Bagikan', help: 'Bantuan',
@@ -814,7 +829,8 @@
       checkUpdate: 'Periksa dan pasang pembaruan', updates: 'Ketuk “Periksa dan pasang pembaruan” pada app terpasang.',
       browserUpdates: 'Pembaruan diperiksa otomatis di browser.', download: 'Unduh HTML luring',
       downloadHelp: 'Menyimpan satu berkas HTML mandiri untuk main luring.', fixedVersion: 'Versi tetap HTML luring (tanpa pembaruan otomatis).',
-      moreApps: 'Lihat aplikasi TaiOne lainnya ↗', cancel: 'Batal', copy: 'Salin', accept: 'Terima', decline: 'Tolak'
+      moreApps: 'Lihat aplikasi TaiOne lainnya ↗', close: 'Tutup', cancel: 'Batal', copy: 'Salin', accept: 'Terima', decline: 'Tolak',
+      you: 'Selatan (Anda)', west: 'Barat', north: 'Utara', east: 'Timur'
     }),
     vi: makePack({
       appTitle: 'Mậu Binh', modeSolo: 'Đấu AI', modeLocal: 'Chuyền máy', share: 'Chia sẻ', help: 'Trợ giúp',
@@ -826,7 +842,8 @@
       checkUpdate: 'Kiểm tra và cài bản cập nhật', updates: 'Chạm “Kiểm tra và cài bản cập nhật” trong bản đã cài.',
       browserUpdates: 'Tự động kiểm tra cập nhật khi mở bằng trình duyệt.', download: 'Tải HTML ngoại tuyến',
       downloadHelp: 'Lưu một tệp HTML duy nhất chơi ngoại tuyến.', fixedVersion: 'Bản HTML ngoại tuyến cố định (không tự cập nhật).',
-      moreApps: 'Xem ứng dụng khác của TaiOne ↗', cancel: 'Hủy', copy: 'Sao chép', accept: 'Chấp nhận', decline: 'Từ chối'
+      moreApps: 'Xem ứng dụng khác của TaiOne ↗', close: 'Đóng', cancel: 'Hủy', copy: 'Sao chép', accept: 'Chấp nhận', decline: 'Từ chối',
+      you: 'Nam (Bạn)', west: 'Tây', north: 'Bắc', east: 'Đông'
     }),
     th: makePack({
       appTitle: 'ไพ่สิบสามใบ', modeSolo: 'เล่นกับ AI', modeLocal: 'ผลัดกันเล่น', share: 'แชร์', help: 'ช่วยเหลือ',
@@ -838,7 +855,8 @@
       checkUpdate: 'ตรวจสอบและติดตั้งการอัปเดต', updates: 'แตะ “ตรวจสอบและติดตั้งการอัปเดต” ในแอปที่ติดตั้งไว้',
       browserUpdates: 'ตรวจสอบอัปเดตอัตโนมัติเมื่อเปิดในเบราว์เซอร์', download: 'ดาวน์โหลด HTML ออฟไลน์',
       downloadHelp: 'บันทึกไฟล์ HTML เดียวสำหรับเล่นออฟไลน์', fixedVersion: 'ไฟล์ HTML ออฟไลน์เวอร์ชันคงที่ (ไม่อัปเดตอัตโนมัติ)',
-      moreApps: 'ดูแอปอื่น ๆ ของ TaiOne ↗', cancel: 'ยกเลิก', copy: 'คัดลอก', accept: 'ยอมรับ', decline: 'ปฏิเสธ'
+      moreApps: 'ดูแอปอื่น ๆ ของ TaiOne ↗', close: 'ปิด', cancel: 'ยกเลิก', copy: 'คัดลอก', accept: 'ยอมรับ', decline: 'ปฏิเสธ',
+      you: 'ใต้ (คุณ)', west: 'ตะวันตก', north: 'เหนือ', east: 'ตะวันออก'
     })
   };
 
