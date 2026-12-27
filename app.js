@@ -42,6 +42,9 @@
     langPref: persisted.langPref || 'auto',
     lang: 'en',
     felt: persisted.felt || 'pine',
+    shellTheme: persisted.shellTheme || 'warm',
+    shellCustomColor: persisted.shellCustomColor || '#e6dfd3',
+    sideWidth: Number(persisted.sideWidth) || 336,
     fourColor: Boolean(persisted.fourColor),
     mode: 'solo',                  // 'solo' | 'local' | 'p2p' | 'puzzle'
     rules: C.normalizeRules(persisted.rules || C.RULE_PRESETS.taiwan),
@@ -108,7 +111,7 @@
 
   function tr(key, vars) {
     const dict = window.messages[state.lang] || window.messages.en;
-    let text = dict[key] !== undefined ? dict[key] : (window.messages.en[key] !== undefined ? window.messages.en[key] : key);
+    let text = dict[key] !== undefined ? dict[key] : (window.messages.en[key] !== undefined ? window.messages.en[key] : '');
     if (vars) {
       for (const [k, v] of Object.entries(vars)) text = text.replaceAll('{' + k + '}', String(v));
     }
@@ -135,6 +138,9 @@
     safeWriteStore({
       langPref: state.langPref,
       felt: state.felt,
+      shellTheme: state.shellTheme,
+      shellCustomColor: state.shellCustomColor,
+      sideWidth: state.sideWidth,
       fourColor: state.fourColor,
       rules: state.rules,
       globalLevel: state.globalLevel,
@@ -252,16 +258,121 @@
     const helpBtn = $('help'); if (helpBtn) { helpBtn.title = tr('help'); helpBtn.setAttribute('aria-label', tr('help')); }
     const resCloseBtn = $('resultCloseBtn'); if (resCloseBtn) { resCloseBtn.title = tr('close'); resCloseBtn.setAttribute('aria-label', tr('close')); }
     const sortBtn = $('sortBtn'); if (sortBtn) sortBtn.textContent = state.sortMode === 'rank' ? tr('sortRank') : tr('sortSuit');
+    const swatchKeys = { warm: 'shellWarm', parchment: 'shellParchment', moss: 'shellMoss', stone: 'shellStone', pineDark: 'shellPineDark', walnut: 'shellWalnut' };
+    document.querySelectorAll('#helpShellSwatches .shell-swatch').forEach(btn => {
+      const label = tr(swatchKeys[btn.dataset.swatch] || 'shellWarm');
+      if (label) { btn.setAttribute('aria-label', label); btn.title = label; }
+    });
+    const shellGrp = $('helpShellSwatches'); if (shellGrp) shellGrp.setAttribute('aria-label', tr('shellTheme'));
+    const customLabel = $('helpShellColor')?.closest('.shell-swatch-custom'); if (customLabel) customLabel.title = tr('shellCustom');
+    const customInp = $('helpShellColor'); if (customInp) customInp.setAttribute('aria-label', tr('shellCustom'));
     renderRuleTag();
     renderAll();
   }
 
+  const SHELL_PRESETS = {
+    warm: { tone: 'light', bg: '#f4f1e8' },
+    parchment: { tone: 'light', bg: '#ded8ca' },
+    moss: { tone: 'light', bg: '#d1ddd5' },
+    stone: { tone: 'light', bg: '#d7dcd9' },
+    pineDark: { tone: 'dark', bg: '#17211d' },
+    walnut: { tone: 'dark', bg: '#1e1b18' }
+  };
+  const SHELL_CUSTOM_VARS = ['--bg', '--surface', '--surface-2', '--line', '--ink', '--muted', '--accent', '--accent-ink', '--danger'];
+  function parseHexColor(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return null;
+    const v = parseInt(m[1], 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  function rgbToHex(rgb) {
+    return '#' + rgb.map(n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
+  }
+  function mixRgb(a, b, r) { return [a[0] + (b[0] - a[0]) * r, a[1] + (b[1] - a[1]) * r, a[2] + (b[2] - a[2]) * r]; }
+  function relLum(rgb) {
+    const f = c => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+  }
+  function contrastRatio(a, b) {
+    const l1 = relLum(a), l2 = relLum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function applyShellTheme() {
+    const root = document.documentElement;
+    const theme = state.shellTheme || 'warm';
+    const customHex = parseHexColor(state.shellCustomColor) ? state.shellCustomColor : '#e6dfd3';
+    for (const v of SHELL_CUSTOM_VARS) root.style.removeProperty(v);
+    let metaBg = '#f4f1e8';
+    if (theme === 'custom') {
+      const bg = parseHexColor(customHex);
+      const isDark = relLum(bg) < 0.25;
+      const white = [255, 255, 255], black = [0, 0, 0];
+      const surface = isDark ? mixRgb(bg, white, 0.065) : mixRgb(bg, white, relLum(bg) > 0.78 ? 0.55 : 0.28);
+      const surface2 = isDark ? mixRgb(bg, white, 0.13) : mixRgb(bg, black, 0.075);
+      const line = isDark ? mixRgb(bg, white, 0.26) : mixRgb(bg, black, 0.18);
+      let ink = isDark ? [237, 244, 240] : [22, 24, 21];
+      if (contrastRatio(ink, bg) < 7 || contrastRatio(ink, surface) < 7) {
+        ink = contrastRatio(white, bg) >= contrastRatio(black, bg) ? white : black;
+      }
+      const tone = relLum(ink) > 0.5 ? 'dark' : 'light';
+      let muted = mixRgb(ink, surface, 0.28);
+      if (contrastRatio(muted, surface) < 4.8) muted = mixRgb(ink, surface, 0.16);
+      root.dataset.shell = 'custom';
+      root.dataset.themeTone = tone;
+      root.style.setProperty('--bg', rgbToHex(bg));
+      root.style.setProperty('--surface', rgbToHex(surface));
+      root.style.setProperty('--surface-2', rgbToHex(surface2));
+      root.style.setProperty('--line', rgbToHex(line));
+      root.style.setProperty('--ink', rgbToHex(ink));
+      root.style.setProperty('--muted', rgbToHex(muted));
+      root.style.setProperty('--accent', tone === 'dark' ? '#83d4ad' : '#254a3c');
+      root.style.setProperty('--accent-ink', tone === 'dark' ? '#102019' : '#f7f9f8');
+      root.style.setProperty('--danger', tone === 'dark' ? '#ff8a80' : '#a8261c');
+      metaBg = rgbToHex(bg);
+    } else {
+      const preset = SHELL_PRESETS[theme] || SHELL_PRESETS.warm;
+      root.dataset.shell = SHELL_PRESETS[theme] ? theme : 'warm';
+      root.dataset.themeTone = preset.tone;
+      metaBg = preset.bg;
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', metaBg);
+    const activeKey = theme === 'custom' ? 'custom' : (SHELL_PRESETS[theme] ? theme : 'warm');
+    document.querySelectorAll('#helpShellSwatches .shell-swatch').forEach(btn => {
+      const on = btn.dataset.swatch === activeKey;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-checked', String(on));
+    });
+    const cw = $('helpShellColor')?.closest('.shell-swatch-custom'); if (cw) cw.classList.toggle('active', activeKey === 'custom');
+    const ci = $('helpShellColor'); if (ci) ci.value = customHex;
+  }
+  function panelSuitColor(suit) {
+    if (state.fourColor) return ['var(--suit-club)', 'var(--suit-diamond)', 'var(--suit-red)', 'var(--suit-black)'][suit];
+    return suit === 1 || suit === 2 ? 'var(--suit-red)' : 'var(--suit-black)';
+  }
+  function clampSideWidth(w) {
+    const maxW = Math.min(640, Math.max(300, Math.floor((window.innerWidth || 1280) * 0.5)));
+    return Math.max(300, Math.min(maxW, Math.round(Number(w) || 336)));
+  }
+  function applySideWidth(w) {
+    const clamped = clampSideWidth(w);
+    state.sideWidth = clamped;
+    document.documentElement.style.setProperty('--side-w', clamped + 'px');
+    const res = $('sideResizer');
+    if (res) {
+      const maxW = Math.min(640, Math.max(300, Math.floor((window.innerWidth || 1280) * 0.5)));
+      res.setAttribute('aria-valuemax', String(maxW));
+      res.setAttribute('aria-valuenow', String(clamped));
+    }
+  }
   function applyAppearance() {
     document.documentElement.setAttribute('data-felt', state.felt);
     const s2 = $('helpFeltSelect');
     if (s2) s2.value = state.felt;
     const c2 = $('helpFourColor');
     if (c2) c2.checked = state.fourColor;
+    applyShellTheme();
+    applySideWidth(state.sideWidth);
   }
 
   function initSelects() {
@@ -1355,7 +1466,7 @@
       const cid = cards[i];
       const sp = document.createElement('span');
       sp.className = 'card-tok';
-      sp.style.color = PC.suitColor(PC.suitOf(cid), state.fourColor);
+      sp.style.color = panelSuitColor(PC.suitOf(cid));
       sp.textContent = PC.cardLabel(cid);
       container.appendChild(sp);
     }
@@ -2218,6 +2329,50 @@
     const setFour = v => { state.fourColor = Boolean(v); persist(); applyAppearance(); renderBoard(); renderTray(); renderShowdown(); };
     if ($('helpFeltSelect')) $('helpFeltSelect').onchange = e => setFelt(e.target.value);
     if ($('helpFourColor')) $('helpFourColor').onchange = e => setFour(e.target.checked);
+    document.querySelectorAll('#helpShellSwatches .shell-swatch').forEach(btn => {
+      btn.onclick = () => { state.shellTheme = btn.dataset.swatch; persist(); applyShellTheme(); };
+    });
+    if ($('helpShellColor')) {
+      $('helpShellColor').oninput = e => {
+        state.shellTheme = 'custom';
+        state.shellCustomColor = e.target.value;
+        persist();
+        applyShellTheme();
+      };
+    }
+
+    // Desktop resizable sidebar divider
+    const resizer = $('sideResizer');
+    if (resizer) {
+      let dragging = false;
+      const moveAt = clientX => {
+        const isRtl = document.documentElement.dir === 'rtl';
+        const raw = isRtl ? clientX - 8 : window.innerWidth - clientX - 8;
+        applySideWidth(raw);
+      };
+      resizer.onpointerdown = e => {
+        if (window.innerWidth < 960) return;
+        dragging = true;
+        document.body.classList.add('resizing-side');
+        try { resizer.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        e.preventDefault();
+      };
+      resizer.onpointermove = e => { if (dragging) moveAt(e.clientX); };
+      const stopDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove('resizing-side');
+        persist();
+      };
+      resizer.onpointerup = stopDrag;
+      resizer.onpointercancel = stopDrag;
+      resizer.ondblclick = () => { applySideWidth(336); persist(); };
+      resizer.onkeydown = e => {
+        if (e.key === 'ArrowLeft') { applySideWidth(state.sideWidth + (document.documentElement.dir === 'rtl' ? -16 : 16)); persist(); e.preventDefault(); }
+        else if (e.key === 'ArrowRight') { applySideWidth(state.sideWidth + (document.documentElement.dir === 'rtl' ? 16 : -16)); persist(); e.preventDefault(); }
+      };
+      window.addEventListener('resize', () => applySideWidth(state.sideWidth));
+    }
 
     // Record IO dialog
     $('ioCopyBtn').onclick = () => copyText($('ioTextarea').value);

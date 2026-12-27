@@ -101,6 +101,8 @@ async function openTab(targetUrl) {
   await c.send('Runtime.enable');
   await c.send('Page.enable');
   await c.send('Network.enable');
+  await c.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  await c.send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
   return { client: c, id: info.id };
 }
 
@@ -171,6 +173,39 @@ try {
   assert.equal(dInfo.seat0Clipped, false, 'Player seat compass label must not be truncated');
   assert.equal(dInfo.evalTagIsButton, true, '#evalStatusTag must be a real <button>');
   assert.equal(dInfo.hasResultCloseBtn, true, '#resultCloseBtn must be a real <button>');
+
+  // Verify R163 shell swatches + dark-mode tokens + custom contrast + Online Lobby in Mode menu + sidebar resizer
+  await desk.client.eval(`document.getElementById('help').click()`);
+  await wait(120);
+  const darkCheck = await desk.client.eval(`(() => {
+    document.querySelector('#helpShellSwatches [data-swatch="pineDark"]').click();
+    const cs = getComputedStyle(document.documentElement);
+    const cardBg = document.querySelector('#trayHand svg.pcard-svg rect')?.getAttribute('fill');
+    const langInHelp = !!document.querySelector('#helpDialog #language');
+    return { shell: document.documentElement.dataset.shell, tone: document.documentElement.dataset.themeTone, bg: cs.getPropertyValue('--bg').trim(), suitRed: cs.getPropertyValue('--suit-red').trim(), cardBg, langInHelp };
+  })()`);
+  assert.equal(darkCheck.shell, 'pineDark');
+  assert.equal(darkCheck.tone, 'dark');
+  assert.equal(darkCheck.bg, '#17211d');
+  assert.equal(darkCheck.suitRed, '#ff8c82');
+  assert.equal(darkCheck.cardBg, '#fbfaf6', 'Playing card face must stay high-contrast light');
+  assert.equal(darkCheck.langInHelp, true, '#language must be inside #helpDialog');
+  await desk.client.eval(`document.querySelector('#helpShellSwatches [data-swatch="warm"]').click(); document.getElementById('helpDialog').close();`);
+  const lobbyCheck = await desk.client.eval(`(() => {
+    const homeP2P = [...document.querySelectorAll('.topbar button, .mobile-quickbar button, .side-toolbar button')].some(b => /p2p|連線/i.test(b.textContent || ''));
+    document.getElementById('modeBtn').click();
+    const title = document.querySelector('#p2pLobbyBox .p2p-lobby-title')?.textContent || '';
+    document.querySelector('#modeSegRow [data-mode="p2p"]').click();
+    const visible = !document.getElementById('p2pLobbyBox').hidden;
+    document.getElementById('modeDialog').close();
+    const sideW0 = Math.round(document.getElementById('paneSide').getBoundingClientRect().width);
+    const resizerOk = getComputedStyle(document.getElementById('sideResizer')).display !== 'none';
+    return { homeP2P, title, visible, sideW0, resizerOk };
+  })()`);
+  assert.equal(lobbyCheck.homeP2P, false, 'Solo screen must not expose P2P button outside Mode menu');
+  assert.ok(lobbyCheck.title.includes('連線大廳'), 'Mode dialog P2P box must have Online Lobby heading');
+  assert.equal(lobbyCheck.visible, true, 'Online Lobby must open when P2P mode is selected');
+  assert.equal(lobbyCheck.resizerOk, true, 'Desktop sidebar resizer must be visible');
   assert.match(dInfo.undoText, /悔棋/);
   assert.match(dInfo.fwdText, /前進/);
   assert.doesNotMatch(dInfo.fwdText, /重做/);

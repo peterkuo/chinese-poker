@@ -78,7 +78,17 @@
     assistOff: 'Off',
     assistAll: 'All players',
     assistSeat0: 'Seat 1 only',
-    p2pCryptoNote: 'Zero-trust Mental Poker (SRA) + Commit-Reveal locking. AI seats run transparently on the host device.',
+    p2pCryptoNote: 'Mental Poker (SRA) + Commit-Reveal locking with post-round key verification. AI seats run transparently on the host device.',
+    p2pLobbyTitle: 'Online Lobby',
+    langLabel: 'Language',
+    shellTheme: 'Background & panel eye-care tint',
+    shellWarm: 'Warm Cream',
+    shellParchment: 'Soft Parchment',
+    shellMoss: 'Forest Mist',
+    shellStone: 'Stone Gray',
+    shellPineDark: 'Pine Ink',
+    shellWalnut: 'Walnut Dark',
+    shellCustom: 'Custom color',
     createRoom: 'Create Room',
     joinRoom: 'Join',
     spectate: 'Spectate',
@@ -326,7 +336,17 @@
     assistOff: '關閉',
     assistAll: '全員開放',
     assistSeat0: '僅座位 1',
-    p2pCryptoNote: '零信任 Mental Poker（SRA）發牌 ＋ SHA-256 同步鎖定亮牌防偷看。AI 座位由房主裝置透明代算。',
+    p2pCryptoNote: '採 Mental Poker（SRA）加密發牌＋SHA-256 同步鎖定並附局後驗牌；AI 座位由房主端透明代算。',
+    p2pLobbyTitle: '連線大廳',
+    langLabel: '語言',
+    shellTheme: '背景與功能區護眼配色',
+    shellWarm: '暖米白',
+    shellParchment: '柔暖羊皮紙',
+    shellMoss: '森霧淺綠',
+    shellStone: '霧石淺灰',
+    shellPineDark: '松林深墨',
+    shellWalnut: '胡桃暗木',
+    shellCustom: '自訂色票',
     createRoom: '建立房間',
     joinRoom: '加入',
     spectate: '觀戰',
@@ -653,7 +673,18 @@
     cat8: '同花顺',
     viewShowdown: '查看结算',
     reviewingBar: '复盘中 — 点击“查看结算”或“新一局”',
-    enterRoomCode: '请先输入 4 位房间号。'
+    enterRoomCode: '请先输入 4 位房间号。',
+    p2pCryptoNote: '采用 Mental Poker（SRA）加密发牌＋SHA-256 同步锁定并附局后验牌；AI 座位由房主端透明代算。',
+    p2pLobbyTitle: '联机大厅',
+    langLabel: '语言',
+    shellTheme: '背景与功能区护眼配色',
+    shellWarm: '暖米白',
+    shellParchment: '柔暖羊皮纸',
+    shellMoss: '森雾浅绿',
+    shellStone: '雾石浅灰',
+    shellPineDark: '松林深墨',
+    shellWalnut: '胡桃暗木',
+    shellCustom: '自定义色板'
   });
 
   // Compact complete localized overlays for the remaining 15 global languages
@@ -674,7 +705,10 @@
       browserUpdates: 'オンライン閲覧時は自動で更新を確認します。', download: 'オフラインHTMLを保存',
       downloadHelp: '単一HTMLファイルでオフライン利用できます。', fixedVersion: '固定バージョンHTML（オンラインでも自動更新されません）。',
       moreApps: 'TaiOne の他のアプリを見る ↗', close: '閉じる', cancel: 'キャンセル', copy: 'コピー', copyLink: 'リンクをコピー', accept: '承諾', decline: '拒否',
-      you: '南家（あなた）', west: '西家', north: '北家', east: '東家'
+      you: '南家（あなた）', west: '西家', north: '北家', east: '東家',
+      p2pLobbyTitle: 'オンラインロビー', langLabel: '言語', shellTheme: '背景・パネルの目に優しい配色',
+      shellWarm: 'ウォームクリーム', shellParchment: 'ソフトパーチメント', shellMoss: 'フォレストミスト',
+      shellStone: 'ストーングレー', shellPineDark: 'パインインク', shellWalnut: 'ウォールナット暗木', shellCustom: 'カスタム色'
     }),
     ko: makePack({
       appTitle: '차이니즈 포커', modeSolo: '솔로 AI', modeLocal: '번갈아 하기', modeP2P: '온라인 P2P',
@@ -687,7 +721,10 @@
       browserUpdates: '브라우저에서는 자동으로 업데이트를 확인합니다.', download: '오프라인 HTML 다운로드',
       downloadHelp: '단일 HTML 파일로 오프라인 플레이가 가능합니다.', fixedVersion: '오프라인 고정 버전 HTML(자동 업데이트 없음).',
       moreApps: 'TaiOne의 다른 앱 보기 ↗', close: '닫기', cancel: '취소', copy: '복사', accept: '수락', decline: '거절',
-      you: '남 (나)', west: '서', north: '북', east: '동'
+      you: '남 (나)', west: '서', north: '북', east: '동',
+      p2pLobbyTitle: '온라인 로비', langLabel: '언어', shellTheme: '배경 및 패널 눈 보호 색상',
+      shellWarm: '웜 크림', shellParchment: '소프트 양피지', shellMoss: '포레스트 미스트',
+      shellStone: '스톤 그레이', shellPineDark: '파인 잉크', shellWalnut: '월넛 다크', shellCustom: '사용자 지정 색상'
     }),
     es: makePack({
       appTitle: 'Póker Chino', modeSolo: 'Solo vs IA', modeLocal: 'Pasar y jugar', share: 'Compartir', help: 'Ayuda',
@@ -700,7 +737,10 @@
       browserUpdates: 'Se comprueban actualizaciones automáticamente en línea.', download: 'Descargar HTML sin conexión',
       downloadHelp: 'Guarda un archivo HTML autónomo para jugar sin conexión.', fixedVersion: 'HTML fijo sin conexión (no se actualiza automáticamente).',
       moreApps: 'Ver otras apps de TaiOne ↗', close: 'Cerrar', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceptar', decline: 'Rechazar',
-      you: 'Sur (Tú)', west: 'Oeste', north: 'Norte', east: 'Este'
+      you: 'Sur (Tú)', west: 'Oeste', north: 'Norte', east: 'Este',
+      p2pLobbyTitle: 'Sala en línea', langLabel: 'Idioma', shellTheme: 'Tono suave para fondo y paneles',
+      shellWarm: 'Crema cálido', shellParchment: 'Pergamino suave', shellMoss: 'Niebla bosque',
+      shellStone: 'Gris piedra', shellPineDark: 'Tinta pino', shellWalnut: 'Nogal oscuro', shellCustom: 'Color personalizado'
     }),
     pt: makePack({
       appTitle: 'Pôquer Chinês', modeSolo: 'Solo vs IA', modeLocal: 'Passar e jogar', share: 'Compartilhar', help: 'Ajuda',
@@ -713,7 +753,10 @@
       browserUpdates: 'Atualizações verificadas automaticamente no navegador.', download: 'Baixar HTML offline',
       downloadHelp: 'Salva um arquivo HTML portátil para uso offline.', fixedVersion: 'Versão fixa HTML offline (sem atualização automática).',
       moreApps: 'Explorar outros apps de TaiOne ↗', close: 'Fechar', cancel: 'Cancelar', copy: 'Copiar', accept: 'Aceitar', decline: 'Recusar',
-      you: 'Sul (Você)', west: 'Oeste', north: 'Norte', east: 'Leste'
+      you: 'Sul (Você)', west: 'Oeste', north: 'Norte', east: 'Leste',
+      p2pLobbyTitle: 'Lobby Online', langLabel: 'Idioma', shellTheme: 'Tom confortável de fundo e painéis',
+      shellWarm: 'Creme quente', shellParchment: 'Pergaminho suave', shellMoss: 'Névoa floresta',
+      shellStone: 'Cinza pedra', shellPineDark: 'Tinta pinho', shellWalnut: 'Nogueira escura', shellCustom: 'Cor personalizada'
     }),
     fr: makePack({
       appTitle: 'Poker Chinois', modeSolo: 'Solo vs IA', modeLocal: 'Tour à tour', share: 'Partager', help: 'Aide',
@@ -726,7 +769,10 @@
       browserUpdates: 'Les mises à jour sont vérifiées automatiquement en ligne.', download: 'Télécharger le HTML hors ligne',
       downloadHelp: 'Enregistre un fichier HTML autonome utilisable hors ligne.', fixedVersion: 'HTML fixe hors ligne (aucune mise à jour automatique).',
       moreApps: 'Découvrir les autres apps de TaiOne ↗', close: 'Fermer', cancel: 'Annuler', copy: 'Copier', accept: 'Accepter', decline: 'Refuser',
-      you: 'Sud (Vous)', west: 'Ouest', north: 'Nord', east: 'Est'
+      you: 'Sud (Vous)', west: 'Ouest', north: 'Nord', east: 'Est',
+      p2pLobbyTitle: 'Salon en ligne', langLabel: 'Langue', shellTheme: 'Teinte reposante (fond et panneaux)',
+      shellWarm: 'Crème chaude', shellParchment: 'Parchemin doux', shellMoss: 'Brume forêt',
+      shellStone: 'Gris pierre', shellPineDark: 'Encre pin', shellWalnut: 'Noyer sombre', shellCustom: 'Couleur personnalisée'
     }),
     de: makePack({
       appTitle: 'Chinesisches Poker', modeSolo: 'Solo vs KI', modeLocal: 'Weitergeben', share: 'Teilen', help: 'Hilfe',
@@ -739,7 +785,10 @@
       browserUpdates: 'Im Browser wird automatisch nach Updates gesucht.', download: 'Offline-HTML laden',
       downloadHelp: 'Speichert eine eigenständige HTML-Datei.', fixedVersion: 'Feste Offline-HTML-Version (kein Auto-Update).',
       moreApps: 'Weitere Apps von TaiOne entdecken ↗', close: 'Schließen', cancel: 'Abbrechen', copy: 'Kopieren', accept: 'Annehmen', decline: 'Ablehnen',
-      you: 'Süd (Du)', west: 'West', north: 'Nord', east: 'Ost'
+      you: 'Süd (Du)', west: 'West', north: 'Nord', east: 'Ost',
+      p2pLobbyTitle: 'Online-Lobby', langLabel: 'Sprache', shellTheme: 'Augenschonender Hintergrundton',
+      shellWarm: 'Warmes Creme', shellParchment: 'Sanftes Pergament', shellMoss: 'Waldnebel',
+      shellStone: 'Steingrau', shellPineDark: 'Kieferntinte', shellWalnut: 'Walnuss Dunkel', shellCustom: 'Eigene Farbe'
     }),
     it: makePack({
       appTitle: 'Poker Cinese', modeSolo: 'Solo vs IA', modeLocal: 'Passa e gioca', share: 'Condividi', help: 'Aiuto',
@@ -752,7 +801,10 @@
       browserUpdates: 'Gli aggiornamenti si controllano automaticamente online.', download: 'Scarica HTML offline',
       downloadHelp: 'Salva un unico file HTML utilizzabile offline.', fixedVersion: 'HTML offline fisso (nessun aggiornamento automatico).',
       moreApps: 'Scopri altre app di TaiOne ↗', close: 'Chiudi', cancel: 'Annulla', copy: 'Copia', accept: 'Accetta', decline: 'Rifiuta',
-      you: 'Sud (Tu)', west: 'Ovest', north: 'Nord', east: 'Est'
+      you: 'Sud (Tu)', west: 'Ovest', north: 'Nord', east: 'Est',
+      p2pLobbyTitle: 'Lobby online', langLabel: 'Lingua', shellTheme: 'Tinta riposante sfondo e pannelli',
+      shellWarm: 'Crema caldo', shellParchment: 'Pergamena morbida', shellMoss: 'Nebbia bosco',
+      shellStone: 'Grigio pietra', shellPineDark: 'Inchiostro pino', shellWalnut: 'Noce scuro', shellCustom: 'Colore personalizzato'
     }),
     ru: makePack({
       appTitle: 'Китайский покер', modeSolo: 'Соло с ИИ', modeLocal: 'По очереди', share: 'Поделиться', help: 'Справка',
@@ -765,7 +817,10 @@
       browserUpdates: 'В браузере обновления проверяются автоматически.', download: 'Скачать офлайн HTML',
       downloadHelp: 'Сохраняет автономный HTML-файл.', fixedVersion: 'Фиксированный офлайн HTML (без автообновления).',
       moreApps: 'Другие приложения TaiOne ↗', close: 'Закрыть', cancel: 'Отмена', copy: 'Копировать', accept: 'Принять', decline: 'Отклонить',
-      you: 'Юг (Вы)', west: 'Запад', north: 'Север', east: 'Восток'
+      you: 'Юг (Вы)', west: 'Запад', north: 'Север', east: 'Восток',
+      p2pLobbyTitle: 'Онлайн-лобби', langLabel: 'Язык', shellTheme: 'Комфортный оттенок фона и панелей',
+      shellWarm: 'Тёплый крем', shellParchment: 'Мягкий пергамент', shellMoss: 'Лесной туман',
+      shellStone: 'Каменный серый', shellPineDark: 'Хвойная тьма', shellWalnut: 'Тёмный орех', shellCustom: 'Свой цвет'
     }),
     tr: makePack({
       appTitle: 'Çin Pokeri', modeSolo: 'YZ’ye karşı', modeLocal: 'Sırayla oyna', share: 'Paylaş', help: 'Yardım',
@@ -778,7 +833,10 @@
       browserUpdates: 'Tarayıcıda güncellemeler otomatik kontrol edilir.', download: 'Çevrimdışı HTML indir',
       downloadHelp: 'Çevrimdışı çalışan tek HTML dosyası kaydeder.', fixedVersion: 'Sabit çevrimdışı HTML sürümü (otomatik güncellenmez).',
       moreApps: 'TaiOne’un diğer uygulamaları ↗', close: 'Kapat', cancel: 'İptal', copy: 'Kopyala', accept: 'Kabul', decline: 'Reddet',
-      you: 'Güney (Sen)', west: 'Batı', north: 'Kuzey', east: 'Doğu'
+      you: 'Güney (Sen)', west: 'Batı', north: 'Kuzey', east: 'Doğu',
+      p2pLobbyTitle: 'Çevrimiçi Lobi', langLabel: 'Dil', shellTheme: 'Göz yormayan arka plan ve panel tonu',
+      shellWarm: 'Sıcak Krem', shellParchment: 'Yumuşak Parşömen', shellMoss: 'Orman Sisi',
+      shellStone: 'Taş Grisi', shellPineDark: 'Çam Mürekkebi', shellWalnut: 'Koyu Ceviz', shellCustom: 'Özel renk'
     }),
     ar: makePack({
       appTitle: 'بوكر صيني', modeSolo: 'ضد الذكاء', modeLocal: 'تمرير الجهاز', share: 'مشاركة', help: 'مساعدة',
@@ -791,7 +849,10 @@
       browserUpdates: 'يتم التحقق من التحديثات تلقائيًا عبر الإنترنت.', download: 'تنزيل HTML دون اتصال',
       downloadHelp: 'يحفظ ملف HTML مستقل يعمل دون اتصال.', fixedVersion: 'نسخة HTML ثابتة دون اتصال (لا تتحدث تلقائيًا).',
       moreApps: 'استكشف تطبيقات TaiOne الأخرى ↗', close: 'إغلاق', cancel: 'إلغاء', copy: 'نسخ', accept: 'قبول', decline: 'رفض',
-      you: 'الجنوب (أنت)', west: 'الغرب', north: 'الشمال', east: 'الشرق'
+      you: 'الجنوب (أنت)', west: 'الغرب', north: 'الشمال', east: 'الشرق',
+      p2pLobbyTitle: 'غرفة اللعب عبر الإنترنت', langLabel: 'اللغة', shellTheme: 'لون مريح للعين للخلفية واللوحات',
+      shellWarm: 'كريمي دافئ', shellParchment: 'رقّ ناعم', shellMoss: 'ضباب الغابة',
+      shellStone: 'رمادي حجري', shellPineDark: 'حبر الصنوبر', shellWalnut: 'جوز داكن', shellCustom: 'لون مخصص'
     }),
     hi: makePack({
       appTitle: 'चाइनीज़ पोकर', modeSolo: 'AI के साथ', modeLocal: 'बारी-बारी खेलें', share: 'शेयर', help: 'मदद',
@@ -804,7 +865,10 @@
       browserUpdates: 'ब्राउज़र में अपडेट अपने आप जाँचे जाते हैं।', download: 'ऑफ़लाइन HTML डाउनलोड करें',
       downloadHelp: 'ऑफ़लाइन खेलने के लिए एक पोर्टेबल HTML फ़ाइल सहेजता है।', fixedVersion: 'स्थिर ऑफ़लाइन HTML संस्करण (स्वतः अपडेट नहीं)।',
       moreApps: 'TaiOne के अन्य ऐप देखें ↗', close: 'बंद करें', cancel: 'रद्द करें', copy: 'कॉपी', accept: 'स्वीकार', decline: 'अस्वीकार',
-      you: 'दक्षिण (आप)', west: 'पश्चिम', north: 'उत्तर', east: 'पूर्व'
+      you: 'दक्षिण (आप)', west: 'पश्चिम', north: 'उत्तर', east: 'पूर्व',
+      p2pLobbyTitle: 'ऑनलाइन लॉबी', langLabel: 'भाषा', shellTheme: 'आँखों के लिए आरामदेह पृष्ठभूमि रंग',
+      shellWarm: 'वॉर्म क्रीम', shellParchment: 'सॉफ़्ट पार्चमेंट', shellMoss: 'फ़ॉरेस्ट मिस्ट',
+      shellStone: 'स्टोन ग्रे', shellPineDark: 'पाइन इंक', shellWalnut: 'डार्क वॉलनट', shellCustom: 'कस्टम रंग'
     }),
     bn: makePack({
       appTitle: 'চাইনিজ পোকার', modeSolo: 'AI এর সাথে', modeLocal: 'পালা করে খেলা', share: 'শেয়ার', help: 'সহায়তা',
@@ -817,7 +881,10 @@
       browserUpdates: 'অনলাইনে ব্রাউজারে আপডেট স্বয়ংক্রিয়ভাবে যাচাই হয়।', download: 'অফলাইন HTML ডাউনলোড',
       downloadHelp: 'অফলাইনে খেলার জন্য একটি একক HTML ফাইল সংরক্ষণ করে।', fixedVersion: 'স্থির অফলাইন HTML সংস্করণ (স্বয়ংক্রিয় আপডেট নেই)।',
       moreApps: 'TaiOne-এর অন্যান্য অ্যাপ দেখুন ↗', close: 'বন্ধ করুন', cancel: 'বাতিল', copy: 'কপি', accept: 'গ্রহণ', decline: 'প্রত্যাখ্যান',
-      you: 'দক্ষিণ (আপনি)', west: 'পশ্চিম', north: 'উত্তর', east: 'পূর্ব'
+      you: 'দক্ষিণ (আপনি)', west: 'পশ্চিম', north: 'উত্তর', east: 'পূর্ব',
+      p2pLobbyTitle: 'অনলাইন লবি', langLabel: 'ভাষা', shellTheme: 'চোখ-আরামদায়ক পটভূমি ও প্যানেল রং',
+      shellWarm: 'ওয়ার্ম ক্রিম', shellParchment: 'সফট পার্চমেন্ট', shellMoss: 'ফরেস্ট মিস্ট',
+      shellStone: 'স্টোন গ্রে', shellPineDark: 'পাইন ইঙ্ক', shellWalnut: 'ডার্ক ওয়ালনাট', shellCustom: 'কस्टम রং'
     }),
     id: makePack({
       appTitle: 'Capsa Susun', modeSolo: 'Solo vs AI', modeLocal: 'Gantian', share: 'Bagikan', help: 'Bantuan',
@@ -830,7 +897,10 @@
       browserUpdates: 'Pembaruan diperiksa otomatis di browser.', download: 'Unduh HTML luring',
       downloadHelp: 'Menyimpan satu berkas HTML mandiri untuk main luring.', fixedVersion: 'Versi tetap HTML luring (tanpa pembaruan otomatis).',
       moreApps: 'Lihat aplikasi TaiOne lainnya ↗', close: 'Tutup', cancel: 'Batal', copy: 'Salin', accept: 'Terima', decline: 'Tolak',
-      you: 'Selatan (Anda)', west: 'Barat', north: 'Utara', east: 'Timur'
+      you: 'Selatan (Anda)', west: 'Barat', north: 'Utara', east: 'Timur',
+      p2pLobbyTitle: 'Lobi Online', langLabel: 'Bahasa', shellTheme: 'Warna latar & panel ramah mata',
+      shellWarm: 'Krem Hangat', shellParchment: 'Perkamen Lembut', shellMoss: 'Kabut Hutan',
+      shellStone: 'Abu Batu', shellPineDark: 'Tinta Pinus', shellWalnut: 'Kenari Gelap', shellCustom: 'Warna kustom'
     }),
     vi: makePack({
       appTitle: 'Mậu Binh', modeSolo: 'Đấu AI', modeLocal: 'Chuyền máy', share: 'Chia sẻ', help: 'Trợ giúp',
@@ -843,7 +913,10 @@
       browserUpdates: 'Tự động kiểm tra cập nhật khi mở bằng trình duyệt.', download: 'Tải HTML ngoại tuyến',
       downloadHelp: 'Lưu một tệp HTML duy nhất chơi ngoại tuyến.', fixedVersion: 'Bản HTML ngoại tuyến cố định (không tự cập nhật).',
       moreApps: 'Xem ứng dụng khác của TaiOne ↗', close: 'Đóng', cancel: 'Hủy', copy: 'Sao chép', accept: 'Chấp nhận', decline: 'Từ chối',
-      you: 'Nam (Bạn)', west: 'Tây', north: 'Bắc', east: 'Đông'
+      you: 'Nam (Bạn)', west: 'Tây', north: 'Bắc', east: 'Đông',
+      p2pLobbyTitle: 'Sảnh trực tuyến', langLabel: 'Ngôn ngữ', shellTheme: 'Tông màu dịu mắt nền & bảng điều khiển',
+      shellWarm: 'Kem ấm', shellParchment: 'Giấy da dịu', shellMoss: 'Sương rừng',
+      shellStone: 'Xám đá', shellPineDark: 'Mực thông', shellWalnut: 'Óc chó tối', shellCustom: 'Màu tùy chỉnh'
     }),
     th: makePack({
       appTitle: 'ไพ่สิบสามใบ', modeSolo: 'เล่นกับ AI', modeLocal: 'ผลัดกันเล่น', share: 'แชร์', help: 'ช่วยเหลือ',
@@ -856,7 +929,10 @@
       browserUpdates: 'ตรวจสอบอัปเดตอัตโนมัติเมื่อเปิดในเบราว์เซอร์', download: 'ดาวน์โหลด HTML ออฟไลน์',
       downloadHelp: 'บันทึกไฟล์ HTML เดียวสำหรับเล่นออฟไลน์', fixedVersion: 'ไฟล์ HTML ออฟไลน์เวอร์ชันคงที่ (ไม่อัปเดตอัตโนมัติ)',
       moreApps: 'ดูแอปอื่น ๆ ของ TaiOne ↗', close: 'ปิด', cancel: 'ยกเลิก', copy: 'คัดลอก', accept: 'ยอมรับ', decline: 'ปฏิเสธ',
-      you: 'ใต้ (คุณ)', west: 'ตะวันตก', north: 'เหนือ', east: 'ตะวันออก'
+      you: 'ใต้ (คุณ)', west: 'ตะวันตก', north: 'เหนือ', east: 'ตะวันออก',
+      p2pLobbyTitle: 'ล็อบบี้ออนไลน์', langLabel: 'ภาษา', shellTheme: 'โทนสีพื้นหลังและแผงถนอมสายตา',
+      shellWarm: 'ครีมอุ่น', shellParchment: 'กระดาษไขนุ่ม', shellMoss: 'หมอกป่า',
+      shellStone: 'เทาหิน', shellPineDark: 'หมึกสน', shellWalnut: 'วอลนัตเข้ม', shellCustom: 'สีกำหนดเอง'
     })
   };
 

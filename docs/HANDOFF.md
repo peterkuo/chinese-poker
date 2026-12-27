@@ -31,6 +31,13 @@ node tools/calibrate-levels.mjs --deals 64
 node tools/test-e2e-edge.mjs
 ```
 
+## 狀態（2026-12-27 `v007` Wave 2 撲克家族對齊）
+- `v007`（2026-12-27）：
+  - **`R163` 綠絨桌校準護眼主題**：於「？」外觀偏好新增 6 組校準色票（暖米白／柔暖羊皮紙／森霧淺綠／霧石淺灰／松林深墨／胡桃暗木）＋自訂 `<input type="color">`（自動亮度對比 ≥ 7:1），持久化至 `chinese-poker:state:v1`、18 語系完整；深色模式全面 token 化（攤牌花色與狀態膠囊依 `--suit-*`／`--pill-on-*`／`--warn-*` 自動提亮，牌桌撲克牌面維持獨立高對比白卡面）。
+  - **`P2P 連線` 入口收斂至 `☰ 模式`「連線大廳」**：單機首屏維持純淨無連線按鈕，`#p2pLobbyBox` 補上「連線大廳」標題並保留完整 Mental Poker (SRA) + Commit-Reveal 流程。
+  - **桌機可拖拉側欄 ＋ 語言下拉移入「？」（R100）**：`>= 960px` 新增垂直分隔線 `#sideResizer`（`col-resize`、雙擊還原、`localStorage` 記憶、夾限 `300px`～`min(50vw, 640px)`）與 `#paneSide` `container-type: inline-size` 縮放；`#language` 移入 `#helpDialog` 並補上 R105 `@media screen { [hidden] }`、R115 `.room-input`、R154 `#appToast` 預設隱藏＋頂部安全區、R161 `tr()` 空字串 fallback。
+  - **驗收全過**：`offline.mjs` 重建、`verify.mjs`（16/16）、`stability-lint`（0 error / 0 warn）、`stability-smoke`（8/8）、`differential` / `properties` / `crypto-p2p` / `state-test`（1000 games）、`test-e2e-edge.mjs`（errors=0）。
+
 ## 狀態（2026-12-27 UI/Layout 規範對齊）
 - `layout-spec-fix`（對齊最新 `POKER-GAME-SPEC.md` 五大版面規範）：
   1. **桌機 >= 960px 左側 100% 全滿屏大牌桌（`style.css`）**：套用 CSS Grid ＋ `.workspace { display: contents }`，將 `.topbar` 收進右側欄（`308px–344px`）最上方（零重複 DOM id、不影響手機頂列），左側 `1280×800` 牌桌滿高 `782px`；並將桌機牌面改為視窗自適應放大（三墩 `slotW=91px`、手牌 `trayW=60px` 單排鋪滿，垂直／水平 `0px` 溢出）。
